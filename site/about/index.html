@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>About · Hoop Universe</title>
+<meta name="description" content="About Hoop Universe: how the predictions work, data credits and contact.">
+<meta property="og:title" content="About · Hoop Universe">
+<meta property="og:description" content="About Hoop Universe: how the predictions work, data credits and contact.">
+<meta property="og:type" content="website">
+<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/hu.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="../"><img src="../assets/favicon.svg" alt="">Hoop Universe</a>
+    <button class="nav-burger" id="navBurger" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
+    <ul class="nav-menu" id="navMenu">
+      <li><a href="../">Home</a></li>
+      <li><a href="../predictions/">Predictions</a></li>
+      <li><a href="./" class="active">About</a></li>
+      <li><button class="toggle" id="themeToggle" aria-label="Toggle theme">Dark</button></li>
+    </ul>
+  </div>
+</nav>
+
+<main class="wrap prose">
+  <p class="kicker">About</p>
+  <h1 class="page-title">About Hoop Universe</h1>
+  <p class="lead">A home for basketball projects built from public data: daily NBA predictions now, and more projects as they are finished.</p>
+
+  <h2>How the predictions work</h2>
+  <p>Every morning a model retrains on every NBA box score since 2012. Win probabilities come from a neural network with a Gaussian-process head. It also flags matchups that look unlike the games it learned from. Projected scores and player lines come from Google's TimesFM forecasting model. Each game is graded against the last prediction published before tip-off. The <a href="../predictions/">predictions page</a> shows the record and a walk-forward backtest.</p>
+
+  <h2>Data and credits</h2>
+  <ul>
+    <li>Box scores, schedules, odds and injury notes: ESPN's public data.</li>
+    <li>Official injury reports: NBA.com.</li>
+    <li>Forecasting model: <a href="https://github.com/google-research/timesfm" target="_blank">TimesFM</a> by Google Research.</li>
+  </ul>
+
+  <h2>The fine print</h2>
+  <p>Hoop Universe is a fan project. It is not affiliated with, endorsed by or connected to the NBA or any of its teams. Team names, logos and player photos belong to their owners. Predictions are for fun, not betting advice.</p>
+
+  <h2>Contact and takedown requests</h2>
+  <p>Questions, corrections or a request to remove something: open an issue at <a href="https://github.com/martinez-hub/hoopuniverse/issues" target="_blank">github.com/martinez-hub/hoopuniverse/issues</a>.</p>
+</main>
+
+<footer>
+  <div class="footer-inner"><span>Hoop Universe</span><span>Data: ESPN and NBA.com</span><span>Not affiliated with the NBA or its teams</span><span>Predictions are for fun, not betting advice</span></div>
+</footer>
+<script src="../assets/hu.js"></script>
+</body>
+</html>

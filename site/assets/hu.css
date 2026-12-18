@@ -92,3 +92,54 @@ footer{ border-top:1px solid var(--line); }
   .wrap{ padding:1.6rem 1rem 3rem; }
   .nav-inner, .footer-inner{ padding-left:1rem; padding-right:1rem; }
 }
+
+/* home arena (assets/arena/arena-home.js). Hidden unless the script sets body data-arena to loading or ready;
+   in list mode (and with no script at all) the page is the plain list. */
+.arena-btn{ margin-left:auto; margin-right:1.6rem; font-family:var(--font-mono); font-size:.75rem; color:var(--muted); text-decoration:none;
+  border:1px solid var(--line); border-radius:999px; padding:.25rem .7rem; white-space:nowrap; }
+.arena-btn:hover{ color:var(--text); border-color:var(--accent); }
+body[data-arena="list"] .arena-btn{ color:var(--text); border-color:var(--accent); }
+.arena-wrap{ display:none; position:relative; isolation:isolate; overflow:hidden; background:#050608; min-height:340px;
+  --arena-nav:61px; height:calc(100vh - var(--arena-nav)); height:calc(100svh - var(--arena-nav)); }
+body[data-arena="loading"] .arena-wrap, body[data-arena="ready"] .arena-wrap{ display:block; }
+.arena-wrap [hidden], .arena-offer[hidden]{ display:none !important; }
+.arena{ position:absolute; inset:0; }
+.arena-canvas{ display:block; width:100%; height:100%; opacity:0; transition:opacity .6s ease; }
+body[data-arena="ready"] .arena-canvas{ opacity:1; }
+.arena-loading{ position:absolute; inset:0; display:grid; place-items:center; font-family:var(--font-mono); font-size:.75rem;
+  letter-spacing:.12em; text-transform:uppercase; color:#8d8478; }
+body[data-arena="ready"] .arena-loading{ display:none; }
+.arena-tour-chip{ position:absolute; top:1rem; left:1rem; z-index:3; font:600 .85rem var(--font-body); color:#1b1712; background:#f2ece1;
+  border:0; border-radius:999px; padding:.45rem .95rem; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.35); }
+.arena-spots{ position:absolute; left:0; right:0; bottom:1rem; z-index:3; list-style:none; margin:0; padding:0; text-align:center; pointer-events:none; }
+.arena-spot-btn{ position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.arena-spot-btn:focus{ position:static; width:auto; height:auto; margin:0; overflow:visible; clip-path:none; pointer-events:auto;
+  padding:.45rem 1rem; font:600 .9rem var(--font-body); color:#1b1712; background:#f2ece1; border-radius:999px; }
+.arena-card{ position:absolute; left:1rem; bottom:1rem; z-index:4; width:min(360px, calc(100% - 2rem)); padding:1.1rem 1.2rem 1.2rem;
+  background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 10px 40px rgba(0,0,0,.45); }
+.arena-card-kicker{ font-family:var(--font-mono); font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; color:var(--accent); margin:0 2rem .35rem 0; }
+.arena-card-title{ font-family:var(--font-display); font-weight:800; font-size:1.35rem; letter-spacing:-.01em; line-height:1.15; margin-right:2rem; }
+.arena-card-badge{ display:inline-block; margin-top:.45rem; font-family:var(--font-mono); font-size:.66rem; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--accent-ink); border:1px solid var(--accent); border-radius:999px; padding:.05rem .55rem; }
+.arena-card-blurb{ color:var(--muted); margin:.5rem 0 1rem; }
+.arena-card-actions{ display:flex; gap:.6rem; align-items:center; }
+.arena-card-enter{ display:inline-block; background:var(--accent); color:var(--bg); font-weight:700; text-decoration:none; border-radius:999px; padding:.45rem 1.1rem; }
+.arena-card-next{ font:600 .9rem var(--font-body); background:none; color:var(--text); border:1px solid var(--line); border-radius:999px; padding:.4rem 1rem; cursor:pointer; }
+.arena-card-close{ position:absolute; top:.5rem; right:.6rem; width:2rem; height:2rem; font-size:1.4rem; line-height:1; background:none; border:0;
+  color:var(--muted); cursor:pointer; border-radius:999px; }
+.arena-card-close:hover{ color:var(--text); }
+.arena-note{ position:absolute; top:1rem; right:1rem; z-index:5; max-width:min(420px, calc(100% - 2rem)); display:flex; flex-wrap:wrap; align-items:center;
+  gap:.5rem .6rem; padding:.8rem 1rem; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); font-size:.9rem; }
+.arena-note-btn{ font:600 .85rem var(--font-body); background:none; color:var(--text); border:1px solid var(--line); border-radius:999px; padding:.3rem .8rem; cursor:pointer; }
+.arena-note-btn:first-of-type{ background:var(--accent); color:var(--bg); border-color:var(--accent); }
+.arena-offer{ margin:-1rem 0 1.5rem; }
+.arena-offer-btn{ font:600 .9rem var(--font-body); color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:999px;
+  padding:.45rem 1rem; cursor:pointer; }
+.arena-offer-btn:hover{ border-color:var(--accent); }
+@media (max-width:760px){
+  .arena-btn{ margin-right:.75rem; }
+  .arena-card{ left:.75rem; right:.75rem; bottom:.75rem; width:auto; }
+  .arena-tour-chip{ top:.75rem; left:.75rem; }
+  .arena-note{ top:.75rem; left:.75rem; right:.75rem; max-width:none; }
+}
+@media (prefers-reduced-motion:reduce){ .arena-canvas{ transition:none; } }

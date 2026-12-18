@@ -1,0 +1,677 @@
+// Home page arena: the 3D arena above the plain list, each project a spot in it.
+// Startup: ?list=1, no WebGL2 or prefers-reduced-motion keep the plain list (body data-arena="list"); otherwise,
+// after the page has loaded, three-r170.js and arena-core.js are added as classic scripts, the arena is built
+// from arena-data.json and projects.json, and body data-arena goes "loading" -> "ready" after the first frame.
+// Any error puts the list back (data-arena="list") with one console.warn. home.js renders the list either way.
+import { DATA_URL, etDate, nextSlate, validateProjects } from '../lib.js';
+import { SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch } from './spots.js';
+
+const HERE = new URL('./', import.meta.url);        // assets/arena/
+const SITE = new URL('../../', import.meta.url);    // the site root, where projects.json lives
+const HU = { orange: '#c2410c', ink: '#1b1712', cream: '#f2ece1', ball: '#e8590c' };
+const FONT = 'system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+const TOUR_KEY = 'hu-tour-seen';
+const GLIDE_MS = 1200, IDLE_MS = 20000, LOAD_TIMEOUT_MS = 30000, WATCH_GRACE_MS = 2000, BOARD_GAMES = 8;
+// The arena's printed text in place of the game-preview words (arena-core's `words` option).
+const WORDS = {
+  apron: 'HOOP UNIVERSE',
+  led: ['HOOP UNIVERSE   •   ', 'HOOP UNIVERSE  •  BASKETBALL, MODELED  •  ',
+    'MAKE SOME NOISE  •  {ab}  •  DE-FENSE  •  {ab}  •  GET LOUD  •  {ab}  •  '],
+  banners: [['HOOP', 'UNIVERSE', 'EST. 2026'], ['LOUD', 'HOUSE', 'SECTION 1'], ['DEFEND', 'THE', 'FLOOR'], ['{ab}', 'FOREVER', '•'],
+    ['SIXTH', 'FAN', 'NO. 00'], ['PUBLIC', 'DATA', 'ONLY'], ['EVERY', 'POSSESSION', 'COUNTS'], ['BASKETBALL', 'MODELED', 'HU']],
+};
+
+// World units are feet (arena-core: X = court x - 47, Y up, Z = court y - 25; the scorer's table is on +Z).
+// Per spot: camera preset (pos, target, fov), glow sprite (glow, size), invisible pick box (pick: centre, size).
+// The overview is wide, so the court and the high spots (board, banners) share the frame; spots are framed tighter.
+const OVERVIEW = { pos: [0, 44, 74], target: [0, 26, 0], fov: 60 };
+const RAFTERS_Y = 71;   // centre of the champion banners (8 x 14 ft), low enough to share the overview with the court
+const SPOTS3D = {
+  jumbotron: { pos: [0, 62, 44], target: [0, 69, 0], fov: 38, glow: [0, 57, 0], size: 8, pick: [[0, 68, 0], [25, 19, 25]] },
+  floor: { pos: [-8, 58, 30], target: [-24, 0, 0], fov: 38, glow: [-24, 5, -27], size: 7, pick: [[-26, 1, 0], [40, 2, 50]] },
+  // rafters: seen from the side, because the jumbotron hangs on the straight line from the near side
+  rafters: { pos: [30, 50, 20], target: [0, RAFTERS_Y, -48], fov: 38, glow: [0, RAFTERS_Y - 9.5, -48], size: 8, pick: [[0, RAFTERS_Y, -48], [84, 16, 4]] },
+  'scorers-table': { pos: [0, 10, 6], target: [0, 5, 32], fov: 38, glow: [0, 9.5, 32], size: 6, pick: [[0, 4.5, 32.2], [14, 9, 4]] },
+  'wnba-banner': { pos: [6, 50, 8], target: [56, 63, 0], fov: 38, glow: [56, 51.5, 0], size: 7, pick: [[56, 63, 0], [3, 20, 14]] },
+  'center-court': { pos: [0, 30, 36], target: [0, 0, 0], fov: 38, glow: [0, 3, 0], size: 7, pick: [[0, 1, 0], [13, 2, 13]] },
+  tunnel: { pos: [-23, 16, -8], target: [-23, 6, -46], fov: 38, glow: [-23, 6, -46], size: 6, pick: [[-23, 5, -45], [10, 10, 6]] },
+};
+// The 24 made-up banners round the back walls, thinned to 6 (ends and near side; the far side has the champions).
+const BANNER_SLOTS = { left: [1, 2], right: [1, 2], near: [2, 5], far: [] };
+
+const $ = id => document.getElementById(id);
+const body = document.body;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let phase = 'off';        // off | loading | ready | failed
+let wantArena = false;    // false once the visitor asks for the list
+let warned = false;
+let A = null;             // the built arena (see build())
+
+// ------------------------------------------------------------------ startup and modes
+function hasWebGL2() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+const webgl = hasWebGL2();
+
+function showList(offerArena, label) {
+  wantArena = false;
+  stopLoop();
+  if (A) { closeCard(); endTour(false); $('arena-slow').hidden = true; }
+  body.dataset.arena = 'list';
+  const offer = $('arena-offer');
+  if (offer) {
+    offer.hidden = !offerArena;
+    $('arena-offer-btn').textContent = label || 'Show the arena anyway';
+  }
+}
+
+function warnOnce(err) {
+  if (warned) return;
+  warned = true;
+  console.warn('Hoop Universe: the 3D arena could not start, showing the plain list.', String((err && err.message) || err));
+}
+
+function fail(err) {
+  if (phase === 'failed') return;
+  phase = 'failed';
+  warnOnce(err);
+  showList(false);
+}
+
+async function startArena() {   // under reduced motion (after "Show the arena anyway"): no orbit, instant camera moves
+  if (!webgl) return;
+  wantArena = true;
+  const offer = $('arena-offer');
+  if (offer) offer.hidden = true;
+  if (phase === 'ready') { body.dataset.arena = 'ready'; startLoop(); return; }
+  if (phase === 'failed') { showList(false); return; }
+  body.dataset.arena = 'loading';
+  if (phase === 'loading') return;
+  phase = 'loading';
+  const timer = setTimeout(() => fail(new Error('timed out loading the arena')), LOAD_TIMEOUT_MS);
+  try {
+    await pageLoaded();
+    const [projects, data] = await Promise.all([
+      getJSON(new URL('projects.json', SITE), 'no-cache'),
+      getJSON(new URL('arena-data.json', HERE), 'default'),
+      loadScript('three-r170.js').then(() => loadScript('arena-core.js')),
+    ]);
+    if (phase !== 'loading') return;
+    build(projects, data, !reduceMotion.matches);
+    clearTimeout(timer);
+    phase = 'ready';
+    if (wantArena) startLoop();
+    loadPicks();
+  } catch (err) {
+    clearTimeout(timer);
+    fail(err);
+  }
+}
+
+function pageLoaded() {
+  if (document.readyState === 'complete') return Promise.resolve();
+  return new Promise(resolve => addEventListener('load', resolve, { once: true }));
+}
+
+async function getJSON(url, cache) {
+  const r = await fetch(url, { cache });
+  if (!r.ok) throw new Error(`${url.pathname || url}: HTTP ${r.status}`);
+  return r.json();
+}
+
+const scripts = new Map();
+function loadScript(name) {   // each classic script once: they declare top-level consts (THREE, R3A)
+  if (!scripts.has(name)) {
+    scripts.set(name, new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = new URL(name, HERE).href;
+      s.async = false;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error(`${name} did not load`));
+      document.head.appendChild(s);
+    }));
+  }
+  return scripts.get(name);
+}
+
+// ------------------------------------------------------------------ canvases drawn for the scene
+let ballCv = null;
+function ballCanvas() {   // the Hoop Universe ball, from the favicon's shapes (64-unit viewBox), 8x
+  if (ballCv) return ballCv;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 512;
+  const g = cv.getContext('2d');
+  g.scale(8, 8);
+  g.fillStyle = HU.ball;
+  g.beginPath(); g.arc(32, 32, 29, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = HU.ink; g.lineWidth = 3;
+  g.beginPath(); g.arc(32, 32, 29, 0, Math.PI * 2); g.stroke();
+  g.stroke(new Path2D('M3 32h58M32 3v58M12 11c9 8 9 34 0 42M52 11c-9 8-9 34 0 42'));
+  ballCv = cv;
+  return cv;
+}
+
+function fitFont(g, text, weight, px, family, maxW) {
+  g.font = `${weight} ${px}px ${family}`;
+  const w = g.measureText(text).width;
+  if (w > maxW) g.font = `${weight} ${Math.floor(px * maxW / w)}px ${family}`;
+}
+
+// FG% colour ramp for the floor: blue (cold) through pale yellow to red (hot), over 30% to 65%.
+function heatColour(fg, alpha) {
+  const stops = [[0.30, [40, 110, 200]], [0.47, [255, 226, 130]], [0.65, [230, 30, 20]]];
+  const v = Math.min(0.65, Math.max(0.30, fg));
+  const k = v <= stops[1][0] ? 0 : 1, a = stops[k], b = stops[k + 1], t = (v - a[0]) / (b[0] - a[0]);
+  const c = a[1].map((x, i) => Math.round(x + (b[1][i] - x) * t));
+  return `rgba(${c[0]},${c[1]},${c[2]},${alpha.toFixed(3)})`;
+}
+
+// arena-core floorPaint: the league shot map on the left half-court, under the court lines.
+function heatPainter(floor, through) {
+  const hexes = (floor && floor.hexes) || [];
+  return (g, X, Y, PXF) => {
+    if (!hexes.length) return;
+    const shares = hexes.map(h => h[2]).sort((a, b) => a - b);
+    const ref = shares[Math.floor(0.9 * (shares.length - 1))] || shares[shares.length - 1];   // 90th percentile: one rim hex holds ~6%
+    const r = (floor.hex_ft || 1.5) / Math.sqrt(3) * 0.93;   // circumradius, with a hairline gap
+    g.save();
+    const half = new Path2D();   // the left half-court, less the centre circle (the ball logo stays clean)
+    half.rect(X(0), Y(0), X(47) - X(0), Y(50) - Y(0));
+    half.arc(X(47), Y(25), 6 * PXF, 0, Math.PI * 2);
+    g.clip(half, 'evenodd');
+    g.fillStyle = 'rgba(28,20,14,.5)'; g.fill(half, 'evenodd');   // a dark wash, so the map reads over the lane paint
+    for (const [x, y, share, fg] of hexes) {
+      g.fillStyle = heatColour(fg, 0.4 + 0.55 * Math.sqrt(Math.min(1, share / ref)));
+      g.beginPath();
+      for (let k = 0; k < 6; k++) {   // pointy along the court's length, as on the shots page
+        const a = k * Math.PI / 3, px = X(x + r * Math.cos(a)), py = Y(y + r * Math.sin(a));
+        if (k) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.closePath(); g.fill();
+    }
+    g.restore();
+    // label on the near apron, upright for the default view
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `700 ${0.85 * PXF}px ${MONO}`;
+    g.fillText(`LEAGUE SHOTS ${floor.season || ''}${through ? ', THROUGH ' + through : ''}`.toUpperCase(), X(31), Y(52.4));
+  };
+}
+
+function boardCanvas() { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 600; return cv; }
+
+// The jumbotron: tonight's picks from boardLines(), or a short message.
+function drawBoard(info, note, more) {
+  const cv = A.board, g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.fillStyle = '#040406'; g.fillRect(0, 0, W, H);
+  g.fillStyle = HU.orange; g.fillRect(0, 0, W, 100);
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.fillStyle = '#fff'; fitFont(g, info.title, 800, 60, FONT, W * 0.6); g.fillText(info.title, 48, 52);
+  g.textAlign = 'right'; g.font = `700 26px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText('HOOP UNIVERSE PICKS', W - 48, 52);
+  g.textAlign = 'left';
+  if (info.lines.length) {
+    const step = Math.min(56, (H - 100 - 86) / info.lines.length);
+    info.lines.forEach((ln, i) => {
+      g.fillStyle = i % 2 ? '#d9dce2' : '#ffffff';
+      fitFont(g, ln, 600, Math.min(40, step * 0.72), MONO, W - 96);
+      g.fillText(ln, 48, 100 + step * (i + 0.62));
+    });
+  } else {
+    g.textAlign = 'center'; g.fillStyle = '#ffb432';
+    fitFont(g, note, 700, 44, FONT, W - 96); g.fillText(note, W / 2, H / 2);
+  }
+  g.fillStyle = '#9aa0a8'; g.textAlign = 'center'; g.font = `600 24px ${FONT}`;
+  g.fillText(`FAVOURITE'S WIN CHANCE${more ? ` · +${more} MORE ON THE PREDICTIONS PAGE` : ''} · FOR FUN, NOT BETTING ADVICE`, W / 2, H - 40, W - 60);
+  A.boardTex.needsUpdate = true;
+}
+
+async function loadPicks() {
+  const fmtTime = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
+  try {
+    const latest = await getJSON(new URL('latest.json', DATA_URL), 'default');
+    const slate = nextSlate(latest, etDate(new Date()));
+    const info = boardLines(slate, BOARD_GAMES, { fmtTime, today: etDate(new Date()) });
+    if (A) drawBoard(info, 'NEW PICKS AFTER THE MORNING UPDATE', Math.max(0, slate.games.length - info.lines.length));
+  } catch (e) {
+    if (A) drawBoard({ title: 'PICKS', lines: [] }, 'SEE THE PREDICTIONS PAGE', 0);   // the list below says what failed
+  }
+}
+
+// A hanging banner canvas: lines of [text, weight, px, colour], with a swallow-tail cut at the bottom.
+function bannerCanvas(w, h, bg, trim, lines) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = trim; g.fillRect(14, 14, w - 28, 8); g.fillRect(14, h - 70, w - 28, 8);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [text, weight, px, colour, y] of lines) {
+    g.fillStyle = colour; fitFont(g, text, weight, px, FONT, w - 36); g.fillText(text, w / 2, y);
+  }
+  g.globalCompositeOperation = 'destination-out';
+  g.beginPath(); g.moveTo(0, h); g.lineTo(w / 2, h - 40); g.lineTo(w, h); g.closePath(); g.fill();
+  return cv;
+}
+
+// ------------------------------------------------------------------ building the scene
+function build(projects, data, motion) {
+  const errors = validateProjects(projects);
+  if (errors.length) throw new Error('projects.json: ' + errors[0]);
+  if (typeof THREE === 'undefined' || typeof R3A === 'undefined') throw new Error('arena scripts missing');
+  const T3 = THREE;
+  const spots = spotsFrom(projects);
+  const has = id => spots.some(s => s.spot === id);
+  const wrap = $('arena-wrap');
+  const size = viewSize(wrap);
+  // arena-core reads R3X when it draws the floor and the screens: no logos except our ball at centre court
+  window.R3X = { LOGOS: false, logo: ab => (ab ? ballCanvas() : null), nickname: () => 'HOOP UNIVERSE' };
+  const through = data.generated || {};
+  R3A.init({
+    w: size.w * size.pr, h: size.h * size.pr,
+    home: { color: HU.orange, abbr: 'HU' }, away: { color: HU.ink, abbr: 'HU' },
+    words: WORDS, floorPaint: has('floor') ? heatPainter(data.floor, through.shots_through) : null,
+    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k),
+  });
+  R3A.updateNets(() => ({}));   // the nets are shaped only by updateNets: give them their rest shape once
+  const camera = R3A.camera, scene = R3A.scene, canvas = R3A.canvas;
+  canvas.className = 'arena-canvas';
+  $('arena').appendChild(canvas);
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail(new Error('WebGL context lost')); });
+  A = { spots, camera, scene, canvas, motion, glows: [], picks: [], board: boardCanvas(), stops: tourStops(spots),
+    card: null, tour: -1, glide: null, hover: null, focus: null, lastInput: 0, readyAt: 0, watch: fpsWatch(), size };
+  A.boardTex = R3A.setBoardCanvas(A.board);
+  drawBoard({ title: 'PICKS', lines: [] }, 'LOADING THE NEXT GAMES', 0);
+  const MAIN_ONLY = 1;   // arena-core layer: drawn by the main camera, not by the floor mirror
+  const addFlat = (cv, w, h, pos, rotY, gain = 0.8) => {
+    const tex = new T3.CanvasTexture(cv); tex.colorSpace = T3.SRGBColorSpace; tex.anisotropy = 4;
+    const m = new T3.Mesh(new T3.PlaneGeometry(w, h), new T3.MeshBasicMaterial({ map: tex, side: T3.DoubleSide, alphaTest: 0.5, color: new T3.Color(gain, gain, gain) }));
+    m.position.set(...pos); m.rotation.y = rotY; m.layers.set(MAIN_ONLY); scene.add(m);
+    return m;
+  };
+  const dark = new T3.MeshBasicMaterial({ color: 0x15161a });
+  const addBox = (sx, sy, sz, pos) => { const m = new T3.Mesh(new T3.BoxGeometry(sx, sy, sz), dark); m.position.set(...pos); m.layers.set(MAIN_ONLY); scene.add(m); };
+  // rafters: the recent champions, newest at the left as seen from the court
+  if (has('rafters') && data.banners && data.banners.length) {
+    const n = data.banners.length, pitch = 10;
+    data.banners.forEach((b, k) => {
+      const cv = bannerCanvas(256, 448, HU.ink, HU.orange, [['NBA CHAMPIONS', 700, 22, HU.orange, 70], [b.season, 800, 58, HU.cream, 170],
+        [String(b.team).toUpperCase(), 800, 44, HU.cream, 250]]);
+      addFlat(cv, 8, 14, [(k - (n - 1) / 2) * pitch, RAFTERS_Y, -48], 0);
+    });
+    const bar = RAFTERS_Y + 7.2;
+    addBox(n * pitch + 2, 0.4, 0.4, [0, bar, -48]);
+    for (const x of [-(n * pitch) / 2, (n * pitch) / 2]) addBox(0.15, 104 - bar, 0.15, [x, (104 + bar) / 2, -48]);
+  }
+  // scorer's table: a draft board facing the court
+  if (has('scorers-table')) {
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 384;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#08090b'; g.fillRect(0, 0, 1024, 384);
+    g.fillStyle = HU.orange; g.fillRect(0, 0, 1024, 84);
+    g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `800 52px ${FONT}`; g.fillText('DRAFT BOARD', 32, 44);
+    g.textAlign = 'right'; g.font = `700 26px ${FONT}`; g.fillText('PICKS AND THE COMBINE', 992, 44);
+    g.textAlign = 'center'; g.font = `700 30px ${MONO}`;
+    for (let i = 0; i < 30; i++) {
+      const col = i % 15, row = Math.floor(i / 15), x = 24 + col * 65.3, y = 112 + row * 134;
+      g.fillStyle = '#1c1e24'; g.fillRect(x, y, 58, 112);
+      g.fillStyle = i < 14 ? '#ffb432' : '#c9ccd3'; g.fillText(String(i + 1), x + 29, y + 30);
+      g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x + 10, y + 62, 38, 6); g.fillRect(x + 10, y + 80, 28, 6);
+    }
+    // two faces back to back, so it reads from the court and from the near-side stands; a thin frame between them
+    addFlat(cv, 12, 4.5, [0, 4.95, 31.9], Math.PI, 0.9);
+    addFlat(cv, 12, 4.5, [0, 4.95, 32.1], 0, 0.9);
+    addBox(12.3, 4.8, 0.14, [0, 4.95, 32]);
+  }
+  // a WNBA banner hung over the right end of the court
+  if (has('wnba-banner')) {
+    const sp = spots.find(s => s.spot === 'wnba-banner');
+    const cv = bannerCanvas(384, 576, HU.cream, HU.orange, [['WNBA', 800, 120, HU.orange, 150], ['GAME', 800, 54, HU.ink, 270],
+      ['PREDICTOR', 800, 54, HU.ink, 335], [sp.status === 'experimental' ? 'EXPERIMENTAL' : '', 700, 30, HU.orange, 425]]);
+    addFlat(cv, 12, 18, [56, 63, 0], -Math.PI / 2, 0.75);
+    addBox(0.15, 104 - 72, 0.15, [56, (104 + 72) / 2, 0]);
+  }
+  // the tunnel: a "Training room" sign over the far-side tunnel mouth
+  if (has('tunnel')) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+    const g = cv.getContext('2d');
+    g.fillStyle = HU.ink; g.fillRect(0, 0, 512, 128); g.fillStyle = HU.cream; g.textAlign = 'center'; g.textBaseline = 'middle';
+    fitFont(g, 'TRAINING ROOM', 800, 64, FONT, 470); g.fillText('TRAINING ROOM', 256, 66);
+    addFlat(cv, 8, 2, [-23, 10.4, -54.4], 0, 0.9);
+  }
+  // spots: a pulsing ring marker (main camera only) and an invisible pick box (layer 0, which the raycaster tests)
+  const glowTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.12, 'rgba(255,255,255,.55)'); gr.addColorStop(0.2, 'rgba(255,255,255,.08)');
+    gr.addColorStop(0.42, 'rgba(255,255,255,.2)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(0.58, 'rgba(255,255,255,.25)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return new T3.CanvasTexture(cv);
+  })();
+  const pickMat = new T3.MeshBasicMaterial();
+  spots.forEach((s, i) => {
+    const d = SPOTS3D[s.spot];
+    const glow = new T3.Sprite(new T3.SpriteMaterial({ map: glowTex, color: new T3.Color(3.6, 1.8, 0.6), blending: T3.AdditiveBlending, depthWrite: false, transparent: true }));
+    glow.position.set(...d.glow); glow.scale.setScalar(d.size); glow.layers.set(MAIN_ONLY); glow.userData = { spot: s.spot, base: d.size, phase: i * 0.9 };
+    scene.add(glow); A.glows.push(glow);
+    const pick = new T3.Mesh(new T3.BoxGeometry(...d.pick[1]), pickMat);
+    pick.position.set(...d.pick[0]); pick.visible = false; pick.userData.spot = s.spot;
+    scene.add(pick); A.picks.push(pick);
+  });
+  // camera and controls. Zoom is off so the mouse wheel and vertical swipes still scroll the page down to the list;
+  // a tap on a spot is the way in.
+  const start = presetFor(null);
+  A.baseFov = OVERVIEW.fov;
+  camera.position.copy(start.pos);
+  camera.fov = start.fov; camera.near = 1; camera.far = 700; camera.updateProjectionMatrix();
+  const controls = new THREE_ADDONS.OrbitControls(camera, canvas);
+  controls.target.copy(start.target);
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, enableZoom: false, rotateSpeed: 0.55,
+    minDistance: 10, maxDistance: 105, minPolarAngle: 0.08 * Math.PI, maxPolarAngle: 0.47 * Math.PI, autoRotate: motion, autoRotateSpeed: 0.35 });
+  canvas.style.touchAction = 'pan-y pinch-zoom';   // OrbitControls sets "none"; sideways drags orbit, vertical ones scroll
+  controls.update();
+  controls.addEventListener('start', () => { A.lastInput = performance.now(); controls.autoRotate = false; });
+  A.controls = controls;
+  A.raycaster = new T3.Raycaster();
+  wireScene();
+  buildSpotList();
+  observeView(wrap);
+}
+
+function viewSize(wrap) {
+  const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight);
+  const pr = innerWidth < 600 ? 1 : Math.min(devicePixelRatio || 1, 1.5);
+  return { w, h, pr };
+}
+
+// vertical field of view for a view's base fov: wider on narrow and portrait screens, so the width still fits
+function fovFor(aspect, base) { return aspect >= 1.3 ? base : Math.min(base * 1.4, base * Math.pow(1.3 / aspect, 0.5)); }
+
+// ------------------------------------------------------------------ camera moves
+function bowlD(x, z) {   // signed distance (ft) outside the lower bowl's inner edge (64 x 38 ft half-sizes, 18 ft corners)
+  const qx = Math.abs(x) - 46, qz = Math.abs(z) - 20;
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - 18;
+}
+function clampInside(p) {   // keep the camera in the bowl: in front of the upper deck, above the seats, below the roof
+  for (let i = 0; i < 40 && bowlD(p.x, p.z) > 36; i++) { p.x *= 0.97; p.z *= 0.97; }
+  const d = bowlD(p.x, p.z);
+  p.y = Math.min(96, Math.max(p.y, d > 0 ? 9 + d * 0.48 : 4));
+}
+
+function presetFor(id) {
+  const T3 = THREE, d = id ? SPOTS3D[id] : OVERVIEW;
+  const target = new T3.Vector3(...d.target), pos = new T3.Vector3(...d.pos);
+  const aspect = A.size.w / A.size.h;
+  if (aspect < 1) pos.sub(target).multiplyScalar(1 + (1 - aspect) * 0.6).add(target);   // portrait: step back
+  clampInside(pos);
+  const fov = fovFor(aspect, d.fov);
+  if (aspect < 1 && id) {   // phones: the card covers the bottom third, so aim a little below the spot to lift it in the frame
+    const dir = target.clone().sub(pos), right = new T3.Vector3().crossVectors(dir, new T3.Vector3(0, 1, 0)).normalize();
+    dir.applyAxisAngle(right, -fov * 0.16 * Math.PI / 180);
+    target.copy(pos).add(dir);
+  }
+  return { pos, target, high: target.y > 30, base: d.fov, fov };
+}
+
+function glideTo(id, done) {
+  const to = presetFor(id), c = A.controls;
+  c.enabled = false; c.autoRotate = false;
+  c.maxPolarAngle = Math.PI * (to.high ? 0.64 : 0.47);
+  c.maxDistance = Math.max(105, to.pos.distanceTo(to.target) + 5);
+  A.baseFov = to.base;
+  const finish = () => { A.glide = null; c.enabled = true; c.update(); if (done) done(); };
+  const there = A.camera.position.distanceTo(to.pos) < 0.5 && c.target.distanceTo(to.target) < 0.5;
+  if (!A.motion || there) {
+    A.camera.position.copy(to.pos); c.target.copy(to.target); A.camera.lookAt(c.target);
+    A.camera.fov = to.fov; A.camera.updateProjectionMatrix();
+    finish();
+    return;
+  }
+  A.glide = { t0: performance.now(), from: { pos: A.camera.position.clone(), target: c.target.clone(), fov: A.camera.fov }, to, finish };
+}
+
+function tickGlide(now) {
+  const gl = A.glide;
+  if (!gl) return false;
+  const t = Math.min(1, (now - gl.t0) / GLIDE_MS), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  A.camera.position.lerpVectors(gl.from.pos, gl.to.pos, e);
+  A.controls.target.lerpVectors(gl.from.target, gl.to.target, e);
+  A.camera.lookAt(A.controls.target);
+  A.camera.fov = gl.from.fov + (gl.to.fov - gl.from.fov) * e; A.camera.updateProjectionMatrix();
+  if (t >= 1) gl.finish();
+  return true;
+}
+
+// ------------------------------------------------------------------ card, spot list, tour
+function spotById(id) { return A.spots.find(s => s.spot === id); }
+
+function openCard(id, opts = {}) {
+  const s = spotById(id);
+  if (!s) return;
+  A.card = id;
+  const card = $('arena-card');
+  const inTour = A.tour >= 0;
+  $('arena-card-kicker').textContent = inTour ? `Tour · ${A.tour + 1} of ${A.stops.length}` : `On ${SPOT_PLACES[id]}`;
+  $('arena-card-title').textContent = s.title;
+  $('arena-card-blurb').textContent = s.blurb;
+  $('arena-card-badge').hidden = s.status !== 'experimental';
+  const enter = $('arena-card-enter');
+  enter.href = s.href;
+  enter.setAttribute('aria-label', `Enter: ${s.title}`);
+  const next = $('arena-card-next');
+  next.hidden = !inTour;
+  next.textContent = inTour && A.tour === A.stops.length - 1 ? 'Done' : 'Next';
+  card.hidden = false;
+  if (A.size.w >= 600) R3A.setDof(A.camera.position.distanceTo(A.controls.target));
+  if (opts.focus) (inTour ? next : enter).focus({ preventScroll: true });
+}
+
+function closeCard(restoreFocus) {
+  if (!A || !A.card) return;
+  const id = A.card;
+  A.card = null;
+  $('arena-card').hidden = true;
+  R3A.setDof(0);
+  A.lastInput = performance.now();
+  if (restoreFocus) {
+    const btn = document.querySelector(`#arena-spots [data-spot="${id}"]`);
+    if (btn) btn.focus({ preventScroll: true });
+  }
+}
+
+function showSpot(id, focus) {
+  if (A.tour >= 0) endTour(true);
+  closeCard(false);
+  A.lastInput = performance.now();
+  glideTo(id, () => openCard(id, { focus }));
+}
+
+function buildSpotList() {
+  const ul = $('arena-spots');
+  ul.textContent = '';
+  for (const s of A.spots) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'arena-spot-btn'; b.dataset.spot = s.spot;
+    b.textContent = `${s.title}, on ${SPOT_PLACES[s.spot]}`;
+    b.addEventListener('focus', () => {   // Tab: fly to the spot, highlight it
+      A.focus = s.spot;
+      if (A.card !== s.spot && A.tour < 0) { closeCard(false); A.lastInput = performance.now(); glideTo(s.spot); }
+    });
+    b.addEventListener('blur', () => { if (A.focus === s.spot) A.focus = null; });
+    b.addEventListener('click', e => showSpot(s.spot, e.detail === 0));   // Enter or Space: detail 0, focus the card
+    li.appendChild(b); ul.appendChild(li);
+  }
+}
+
+function tourSeen() { try { return localStorage.getItem(TOUR_KEY) === '1'; } catch (e) { return true; } }
+function markTourSeen() { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode: the chip just comes back */ } }
+
+function startTour(viaKeyboard) {
+  markTourSeen();
+  $('arena-tour-chip').hidden = true;
+  if (!A.stops.length) return;
+  closeCard(false);
+  A.tour = 0;
+  tourStep(viaKeyboard);
+}
+function tourStep(viaKeyboard) {
+  const stop = A.stops[A.tour];
+  $('arena-card').hidden = true;
+  glideTo(stop.spot, () => { if (A.tour >= 0) openCard(stop.spot, { focus: viaKeyboard }); });
+}
+function tourNext(viaKeyboard) {
+  if (A.tour < 0) return;
+  if (A.tour >= A.stops.length - 1) { endTour(true); closeCard(false); return; }
+  A.tour += 1;
+  A.card = null;
+  tourStep(viaKeyboard);
+}
+function endTour(keepCard) {
+  if (!A || A.tour < 0) return;
+  A.tour = -1;
+  A.lastInput = performance.now();
+  if (!keepCard) closeCard(false);
+  else $('arena-card-next').hidden = true;
+}
+
+// ------------------------------------------------------------------ input
+function wireScene() {
+  const { canvas } = A;
+  let down = null;
+  const ndc = e => {
+    const r = canvas.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  };
+  const pickAt = e => {
+    A.raycaster.setFromCamera(ndc(e), A.camera);
+    const hit = A.raycaster.intersectObjects(A.picks, false)[0];
+    return hit ? hit.object.userData.spot : null;
+  };
+  canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; A.lastInput = down.t; });
+  canvas.addEventListener('pointerup', e => {
+    if (!down) return;
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), quick = performance.now() - down.t < 600;
+    down = null;
+    if (moved > 6 || !quick || A.glide) return;
+    const id = pickAt(e);
+    if (id) showSpot(id, false);
+  });
+  let pending = null;
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || down) return;
+    if (!pending) requestAnimationFrame(() => { const id = pickAt(pending); A.hover = id; canvas.style.cursor = id ? 'pointer' : ''; pending = null; });
+    pending = e;
+  });
+  canvas.addEventListener('pointerleave', () => { A.hover = null; canvas.style.cursor = ''; });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !A || phase !== 'ready' || body.dataset.arena !== 'ready') return;
+    if (A.tour >= 0) { endTour(false); return; }
+    if (A.card) closeCard(true);
+  });
+  $('arena-card-close').addEventListener('click', () => { if (A.tour >= 0) endTour(false); else closeCard(true); });
+  $('arena-card-next').addEventListener('click', e => tourNext(e.detail === 0));
+  $('arena-tour-chip').addEventListener('click', e => startTour(e.detail === 0));
+  $('arena-slow-yes').addEventListener('click', () => showList(true, 'Back to the arena'));
+  $('arena-slow-no').addEventListener('click', () => { $('arena-slow').hidden = true; });
+}
+
+// ------------------------------------------------------------------ the frame loop
+let raf = 0, last = 0, inView = true;
+
+function startLoop() {
+  if (raf || !A || phase !== 'ready' || !wantArena || document.hidden || !inView) return;
+  last = 0;
+  raf = requestAnimationFrame(loop);
+}
+function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+
+function loop(now) {
+  raf = requestAnimationFrame(loop);
+  const dt = last ? (now - last) / 1000 : 0;
+  last = now;
+  const c = A.controls;
+  if (!tickGlide(now)) {
+    c.update(dt);
+    clampInside(A.camera.position);
+  }
+  // idle: back to the overview and the slow orbit after 20 s without input (not while a card or the tour is up)
+  if (A.motion && !c.autoRotate && !A.glide && !A.card && A.tour < 0 && !A.focus && now - A.lastInput > IDLE_MS) {
+    glideTo(null, () => { c.autoRotate = true; });
+  }
+  const t = now / 1000;
+  for (const gs of A.glows) {
+    // hovered or keyboard-focused: larger and steady; the spot whose card is open: smaller and dim (it is in view)
+    const lit = gs.userData.spot === A.hover || gs.userData.spot === A.focus, open = gs.userData.spot === A.card;
+    const pulse = A.motion ? 0.5 + 0.5 * Math.sin(t * 2.4 + gs.userData.phase) : 0.6;
+    const size = Math.min(gs.userData.base, A.camera.position.distanceTo(gs.position) * 0.12);   // no big blobs up close
+    gs.scale.setScalar(size * (lit ? 1.15 : open ? 0.7 : 1) * (0.88 + 0.18 * pulse));
+    gs.material.opacity = lit ? 1 : open ? 0.35 : 0.55 + 0.45 * pulse;
+  }
+  R3A.frame(t, 0);
+  R3A.render();
+  if (!A.readyAt) {
+    A.readyAt = now;
+    body.dataset.arena = 'ready';
+    // ?spot=<id> opens that spot's card on load (for sharing); ?tour=1 starts the tour
+    const q = new URLSearchParams(location.search), spot = q.get('spot');
+    if (spot && spotById(spot)) showSpot(spot, false);
+    else if (q.get('tour') === '1' && A.stops.length) startTour(false);
+    else if (!tourSeen() && A.stops.length) $('arena-tour-chip').hidden = false;
+  } else if (now - A.readyAt > WATCH_GRACE_MS && A.watch.tick(dt)) {
+    $('arena-slow').hidden = false;
+  }
+}
+
+function observeView(wrap) {
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopLoop(); else startLoop(); });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(entries => {
+      inView = entries[entries.length - 1].isIntersecting;
+      if (inView) startLoop(); else stopLoop();
+    }).observe(wrap);
+  }
+  let queued = false;
+  const apply = () => {
+    queued = false;
+    const s = viewSize(wrap);
+    if (s.w === A.size.w && s.h === A.size.h && s.pr === A.size.pr) return;
+    A.size = s;
+    R3A.resize(s.w * s.pr, s.h * s.pr);
+    A.camera.fov = fovFor(s.w / s.h, A.baseFov); A.camera.updateProjectionMatrix();
+    if (!raf && phase === 'ready' && wantArena) R3A.render();
+  };
+  if ('ResizeObserver' in window) new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(apply); } }).observe(wrap);
+  else addEventListener('resize', () => { if (!queued) { queued = true; requestAnimationFrame(apply); } });
+}
+
+// ------------------------------------------------------------------ page chrome: the Plain list button and the offer
+function setNavHeight() {
+  const nav = document.querySelector('.nav'), wrap = $('arena-wrap');
+  if (nav && wrap) wrap.style.setProperty('--arena-nav', nav.offsetHeight + 'px');
+}
+
+function wireChrome() {
+  setNavHeight();
+  addEventListener('resize', setNavHeight);
+  const btn = $('arena-list-btn');
+  if (btn) btn.addEventListener('click', e => {
+    e.preventDefault();
+    if (body.dataset.arena === 'list') { document.querySelector('main').scrollIntoView(); return; }
+    showList(webgl, 'Back to the arena');
+  });
+  const offer = $('arena-offer-btn');
+  if (offer) offer.addEventListener('click', () => { startArena(); scrollTo(0, 0); });   // the arena reappears above
+}
+
+wireChrome();
+const decision = startMode({ listParam: new URLSearchParams(location.search).get('list') === '1', webgl, reducedMotion: reduceMotion.matches });
+if (decision.mode === 'list') showList(decision.offerArena);
+else startArena();

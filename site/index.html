@@ -19,6 +19,7 @@
 <nav class="nav">
   <div class="nav-inner">
     <a class="brand" href="./"><img src="assets/favicon.svg" alt="">Hoop Universe</a>
+    <a class="arena-btn" id="arena-list-btn" href="?list=1">Plain list</a>
     <button class="nav-burger" id="navBurger" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
     <ul class="nav-menu" id="navMenu">
       <li><a href="./" class="active">Home</a></li>
@@ -29,7 +30,30 @@
   </div>
 </nav>
 
+<div class="arena-wrap" id="arena-wrap">
+  <div class="arena" id="arena" aria-hidden="true"><p class="arena-loading">Loading the arena</p></div>
+  <button type="button" class="arena-tour-chip" id="arena-tour-chip" hidden>Take the tour</button>
+  <ul class="arena-spots" id="arena-spots" aria-label="Places in the arena"></ul>
+  <div class="arena-card" id="arena-card" role="dialog" aria-labelledby="arena-card-title" hidden>
+    <p class="arena-card-kicker" id="arena-card-kicker"></p>
+    <h2 class="arena-card-title" id="arena-card-title"></h2>
+    <span class="arena-card-badge" id="arena-card-badge" hidden>Experimental</span>
+    <p class="arena-card-blurb" id="arena-card-blurb"></p>
+    <div class="arena-card-actions">
+      <a class="arena-card-enter" id="arena-card-enter" href="./">Enter</a>
+      <button type="button" class="arena-card-next" id="arena-card-next" hidden>Next</button>
+    </div>
+    <button type="button" class="arena-card-close" id="arena-card-close" aria-label="Close">&times;</button>
+  </div>
+  <div class="arena-note" id="arena-slow" role="status" hidden>
+    <span>The arena is running slowly. Switch to the plain list?</span>
+    <button type="button" class="arena-note-btn" id="arena-slow-yes">Switch</button>
+    <button type="button" class="arena-note-btn" id="arena-slow-no">Keep the arena</button>
+  </div>
+</div>
+
 <main class="wrap">
+  <p class="arena-offer" id="arena-offer" hidden><button type="button" class="arena-offer-btn" id="arena-offer-btn">Show the arena anyway</button></p>
   <header class="hero">
     <p class="kicker">Hoop Universe</p>
     <h1 class="page-title">Basketball, <em>modeled</em>.</h1>
@@ -52,5 +76,6 @@
 </footer>
 <script src="assets/hu.js"></script>
 <script type="module" src="assets/home.js"></script>
+<script type="module" src="assets/arena/arena-home.js"></script>
 </body>
 </html>

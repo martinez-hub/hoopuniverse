@@ -1,0 +1,147 @@
+"""Import a finished project page into the Hoop Universe site (Python stdlib only).
+
+Usage: python3 tools/import_project.py imports/<slug>.json <source_dir> [--site site]
+
+Copies the entry page and the listed files from <source_dir> to
+site/projects/<slug>/, applies the exact once-only text replacements from the
+config, then adds a slim site bar, a footer and the shared shell stylesheet.
+The source folder is only read from the command line and is never written
+into the repo. Prints one sha256 line per copied data file; exits 1 on any
+difference or error.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+BAR = ('<div class="hu-bar"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" '
+       'width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></div>')
+FOOT = ('<div class="hu-foot">Hoop Universe · Not affiliated with the NBA or its teams · '
+        '<a href="../../about/">About and credits</a></div>')
+HEAD_LINKS = ('<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">'
+              '<link rel="stylesheet" href="../../assets/project-shell.css">')
+OPAQUE = re.compile(r"<script\b.*?</script\s*>|<style\b.*?</style\s*>|<!--.*?-->", re.I | re.S)
+
+
+class ImportError_(Exception):
+    pass
+
+
+def _mask(html: str) -> str:
+    """Blank out script, style and comment text so tag counts ignore code and notes."""
+    return OPAQUE.sub(lambda m: " " * len(m.group(0)), html)
+
+
+def _sha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, bool]]:
+    entry = src / cfg["entry"]
+    if not entry.is_file():
+        raise ImportError_(f"entry missing: {cfg['entry']}")
+    html = entry.read_text(encoding="utf-8")
+    masked = _mask(html)
+    heads = list(re.finditer(r"</head\s*>", masked, re.I))
+    bodies = list(re.finditer(r"<body\b[^>]*>", masked, re.I))
+    if len(heads) != 1 or len(bodies) != 1:
+        raise ImportError_(f"entry needs exactly one </head> and one <body, found {len(heads)} and {len(bodies)}")
+    ends = list(re.finditer(r"</body\s*>", masked, re.I))
+    if len(ends) != 1:
+        raise ImportError_(f"entry needs exactly one </body>, found {len(ends)}")
+    for rep in cfg.get("replacements", []):
+        if "from" in rep:
+            # Span mode: replace from the (unique) start marker through the first end marker after it,
+            # so a config can remove text without repeating it (e.g. a local path) in the public repo.
+            n = html.count(rep["from"])
+            if n != 1:
+                raise ImportError_(f"span start must occur exactly once, found {n}: {rep['from'][:60]!r}")
+            i = html.index(rep["from"])
+            j = html.find(rep["to"], i + len(rep["from"]))
+            if j < 0:
+                raise ImportError_(f"span end not found after its start: {rep['to'][:60]!r}")
+            html = html[:i] + rep["new"] + html[j + len(rep["to"]):]
+        else:
+            n = html.count(rep["old"])
+            if n != 1:
+                raise ImportError_(f"replacement must occur exactly once, found {n}: {rep['old'][:60]!r}")
+            html = html.replace(rep["old"], rep["new"], 1)
+        masked = _mask(html)
+    # Positions are recomputed after replacements, from the masked text.
+    head_m = re.search(r"</head\s*>", masked, re.I)
+    body_m = re.search(r"<body\b[^>]*>", masked, re.I)
+    end_m = re.search(r"</body\s*>", masked, re.I)
+    if not (head_m and body_m and end_m):
+        raise ImportError_("a replacement removed the head or body tag")
+    title = f"{cfg['title']} · Hoop Universe"
+    extra = f"<style>{cfg['extra_css']}</style>" if cfg.get("extra_css") else ""
+    # Edit from the end backwards so earlier offsets stay valid.
+    html = html[:end_m.start()] + FOOT + html[end_m.start():]
+    html = html[:body_m.end()] + BAR + html[body_m.end():]
+    html = html[:head_m.start()] + HEAD_LINKS + extra + html[head_m.start():]
+    tm = list(re.finditer(r"<title>.*?</title>", _mask(html), re.I | re.S))
+    if len(tm) == 1:
+        html = html[:tm[0].start()] + f"<title>{title}</title>" + html[tm[0].end():]
+    elif not tm:
+        html = html.replace(HEAD_LINKS, f"<title>{title}</title>" + HEAD_LINKS, 1)
+    else:
+        raise ImportError_("entry has more than one <title>")
+    dest.mkdir(parents=True)
+    (dest / "index.html").write_text(html, encoding="utf-8")
+    results: list[tuple[str, bool]] = []
+    for item in cfg.get("files", []):
+        s = src / item
+        if not s.exists():
+            raise ImportError_(f"listed file missing: {item}")
+        if s.is_dir():
+            for f in sorted(p for p in s.rglob("*") if p.is_file()):
+                rel = f.relative_to(src)
+                (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, dest / rel)
+                results.append((rel.as_posix(), _sha(f) == _sha(dest / rel)))
+        else:
+            (dest / item).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(s, dest / item)
+            results.append((Path(item).as_posix(), _sha(s) == _sha(dest / item)))
+    return results
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    site = Path("site")
+    if "--site" in args:
+        i = args.index("--site")
+        site = Path(args[i + 1])
+        del args[i:i + 2]
+    if len(args) != 2:
+        print("usage: import_project.py <config.json> <source_dir> [--site site]", file=sys.stderr)
+        return 2
+    cfg = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    src = Path(args[1])
+    final = site / "projects" / cfg["slug"]
+    final.parent.mkdir(parents=True, exist_ok=True)
+    tmp_root = Path(tempfile.mkdtemp(prefix="hu_import_", dir=final.parent))
+    try:
+        results = build(cfg, src, tmp_root / "out")
+    except (ImportError_, KeyError, OSError) as err:
+        shutil.rmtree(tmp_root, ignore_errors=True)
+        print("FAIL", err, file=sys.stderr)
+        return 1
+    if final.exists():
+        shutil.rmtree(final)
+    (tmp_root / "out").rename(final)
+    shutil.rmtree(tmp_root, ignore_errors=True)
+    bad = 0
+    for rel, same in results:
+        print("sha256", "same" if same else "DIFF", rel)
+        bad += 0 if same else 1
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

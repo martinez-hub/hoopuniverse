@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NBA predictions · Hoop Universe</title>
+<meta name="description" content="Daily NBA game predictions: win probabilities from a Gaussian-process model and score and stat-line forecasts from Google's TimesFM, retrained every morning.">
+<meta property="og:title" content="NBA predictions · Hoop Universe">
+<meta property="og:description" content="Win probabilities from a Gaussian-process model and score and stat-line forecasts from TimesFM, updated every day.">
+<meta property="og:type" content="website">
+<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/hu.css">
+<link rel="stylesheet" href="../assets/predictions.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="../"><img src="../assets/favicon.svg" alt="">Hoop Universe</a>
+    <button class="nav-burger" id="navBurger" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
+    <ul class="nav-menu" id="navMenu">
+      <li><a href="../">Home</a></li>
+      <li><a href="./" class="active">Predictions</a></li>
+      <li><a href="../about/">About</a></li>
+      <li><button class="toggle" id="themeToggle" aria-label="Toggle theme">Dark</button></li>
+    </ul>
+  </div>
+</nav>
+
+<main class="wrap" id="nba">
+  <h1 class="page-title">NBA predictions</h1>
+  <p class="lead">Who wins tonight, by how much, and what each rotation player puts up. Win probabilities come from a neural network with a Gaussian-process head, which also says when a matchup is unlike the games it learned from; scores and stat lines come from Google's <a href="https://github.com/google-research/timesfm" target="_blank">TimesFM</a> forecasting model. Both retrain on every box score since 2012 each morning.</p>
+  <p class="nba-stamp" id="stamp" aria-live="polite">Loading the latest predictions.</p>
+
+  <section aria-labelledby="slate-h">
+    <h2 class="section-title" id="slate-h">Upcoming games</h2>
+    <div id="slate" class="slate"></div>
+  </section>
+
+  <section aria-labelledby="record-h">
+    <h2 class="section-title" id="record-h">This season so far</h2>
+    <p class="nba-note">Each game is scored against the last prediction published before tip-off. Games from before the page went live were predicted afterwards, using only what was known before each tip-off, and are marked.</p>
+    <div id="record"></div>
+    <div id="results" class="results"></div>
+  </section>
+
+  <section aria-labelledby="backtest-h">
+    <h2 class="section-title" id="backtest-h">How well it works</h2>
+    <p class="nba-note">Walk-forward backtest: each season is predicted by a model trained only on the seasons before it.</p>
+    <div id="backtest"></div>
+  </section>
+
+  <section aria-labelledby="method-h" class="method">
+    <h2 class="section-title" id="method-h">How it works</h2>
+    <div id="method"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="footer-inner"><span>Hoop Universe</span><span>Data: ESPN and NBA.com</span><span>Not affiliated with the NBA or its teams</span><span>Predictions are for fun, not betting advice</span><a href="../about/">About and credits</a></div>
+</footer>
+<script src="../assets/hu.js"></script>
+<script src="../assets/predictions.js"></script>
+</body>
+</html>

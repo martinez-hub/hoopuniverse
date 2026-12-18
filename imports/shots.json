@@ -1,0 +1,26 @@
+{
+  "slug": "shots",
+  "entry": "shots.html",
+  "files": [
+    "data"
+  ],
+  "title": "Shot chart explorer",
+  "replacements": [
+    {
+      "old": "play-in games (season type 5) and the NBA Cup final (season type 6)",
+      "new": "play-in games and the NBA Cup final",
+      "why": "drops internal season-type codes from reader text"
+    },
+    {
+      "old": "/* some file:// setups refuse; state still works */",
+      "new": "/* some setups refuse; state still works */",
+      "why": "code comment only; 'file://' fails check_site's local-path rule"
+    },
+    {
+      "old": "(script tags, works from file://)",
+      "new": "(script tags)",
+      "why": "code comment only; 'file://' fails check_site's local-path rule"
+    }
+  ],
+  "extra_css": "@media (max-width:760px){ #zones{ display:block; overflow-x:auto; max-width:100%; } }"
+}

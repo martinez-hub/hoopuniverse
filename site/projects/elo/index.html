@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NBA Elo history · Hoop Universe</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --ring: rgba(11,11,11,0.10);
+  --wash: rgba(11,11,11,0.04);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --band: rgba(42,120,214,0.12);
+  --err: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+    --band: rgba(57,135,229,0.18);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  --band: rgba(57,135,229,0.18);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header, main, footer { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 28px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 19px; margin: 0 0 4px; }
+h3 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 6px 0; }
+.label { color: var(--ink-2); margin: 0 0 10px; }
+.sub { color: var(--ink-2); font-size: 14px; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; margin: 8px 0 4px; }
+nav a { color: var(--ink-2); }
+section { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px;
+  padding: 18px 18px 14px; margin: 18px 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 8px; font-size: 14px; }
+.filters label { color: var(--ink-2); }
+select, input[type="search"], button {
+  font: inherit; font-size: 14px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px;
+}
+button { cursor: pointer; }
+button[aria-pressed="true"] { background: var(--wash); border-color: var(--ink-2); font-weight: 600; }
+.picker { margin: 4px 0 10px; }
+.picker .grp { margin: 6px 0; }
+.picker .grp-title { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--grid); border-radius: 999px;
+  padding: 2px 9px 2px 6px; font-size: 13px; cursor: pointer; user-select: none; font-variant-numeric: tabular-nums; }
+.chip:hover { background: var(--wash); }
+.chip input { margin: 0; }
+.chip.on { border-color: var(--ink-2); }
+.chip .key { width: 12px; height: 2px; border-radius: 1px; background: transparent; }
+.chip.disabled { opacity: 0.45; cursor: not-allowed; }
+.note { font-size: 13px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); margin: 4px 0 6px; min-height: 20px; }
+.legend .item { display: inline-flex; align-items: center; gap: 6px; }
+.legend .key { width: 16px; height: 2px; border-radius: 1px; }
+.legend .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink-2); }
+.legend .dot.fill { background: var(--ink-2); }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.chart svg:focus { outline: 2px solid var(--axis); outline-offset: 2px; }
+.tick text, .axis-label { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.refline { stroke: var(--axis); stroke-width: 1; }
+.dlabel { fill: var(--ink-2); font-size: 12px; font-weight: 600; }
+.crosshair { stroke: var(--muted); stroke-width: 1; }
+.tooltip { position: absolute; pointer-events: none; z-index: 3; min-width: 180px; max-width: 320px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 8px 10px; font-size: 12.5px; line-height: 1.35; }
+.tooltip .when { color: var(--muted); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.tooltip .row { display: grid; grid-template-columns: 14px auto 1fr; gap: 0 6px; align-items: baseline; margin: 2px 0; }
+.tooltip .k { width: 12px; height: 2px; border-radius: 1px; align-self: center; }
+.tooltip .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tooltip .d { color: var(--ink-2); }
+.tables2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+@media (max-width: 860px) { .tables2 { grid-template-columns: 1fr; } }
+.tw { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--ink-2); font-weight: 600; font-size: 12px; }
+td.num, th.num { text-align: right; }
+tr.flag td { color: var(--ink-2); }
+.mark { font-size: 11px; color: var(--ink-2); border: 1px solid var(--axis); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+details { margin: 8px 0; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+.method li { margin: 3px 0; }
+#errors { color: var(--err); font-size: 13px; white-space: pre-wrap; }
+#errors:empty { display: none; }
+#render-status { font-size: 11px; color: var(--muted); }
+footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
+</style>
+<script>
+  // Every error lands in the DOM (#errors) as well as the console, so a headless check can read it.
+  window.__errs = [];
+  (function () {
+    function put(msg) {
+      window.__errs.push(String(msg));
+      var el = document.getElementById('errors');
+      if (el) el.textContent = window.__errs.join('\n');
+    }
+    window.__putErr = put;
+    window.addEventListener('error', function (e) {
+      if (e && e.target && e.target !== window && e.target.src) put('resource failed to load: ' + e.target.src);
+      else put('error: ' + (e && e.message ? e.message : e) + (e && e.lineno ? ' (line ' + e.lineno + ')' : ''));
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) { put('unhandled rejection: ' + (e && e.reason)); });
+    // errors raised before <body> exists (e.g. a data file that failed to load) are written out here
+    document.addEventListener('DOMContentLoaded', function () {
+      var el = document.getElementById('errors');
+      if (el && window.__errs.length) el.textContent = window.__errs.join('\n');
+    });
+  })();
+</script>
+<script src="data/meta.js"></script>
+<script src="data/franchises.js"></script>
+<script src="data/lines.js"></script>
+<script src="data/tables.js"></script>
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/project-shell.css"><style>#render-status{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}.tables2>div{min-width:0;}</style></head>
+<body><div class="hu-bar"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></div>
+<header>
+  <h1>NBA history: 80 seasons of team strength</h1>
+  <p class="label" id="page-label">Descriptive. Ratings by FiveThirtyEight's published method; data through 2026-12-05.</p>
+  <nav aria-label="Sections">
+    <a href="#lines">Franchise strength</a><a href="#best">Best teams ever</a><a href="#upsets">Biggest upsets</a>
+    <a href="#home">Home advantage</a><a href="#champions">Champions</a><a href="#method">Method and credits</a>
+  </nav>
+  <div id="errors" role="alert"></div>
+</header>
+<main>
+<section id="lines" aria-labelledby="h-lines">
+  <h2 id="h-lines">Franchise strength</h2>
+  <p class="sub">Elo rating after every game, 1946-47 to the latest completed game, regular season and playoffs.
+    1500 is about average; a 100-point edge is worth about a 64% chance of winning on a neutral floor.
+    Pick up to eight franchises. Teams are labelled by their latest code; the tooltip shows the code used that season.</p>
+  <div class="filters" role="group" aria-label="Range">
+    <span>Seasons</span>
+    <button type="button" data-era="all" aria-pressed="true">All</button>
+    <button type="button" data-era="1947-1979" aria-pressed="false">1946-47 to 1978-79</button>
+    <button type="button" data-era="1980-2015" aria-pressed="false">1979-80 to 2014-15</button>
+    <button type="button" data-era="2016-max" aria-pressed="false">2015-16 on</button>
+    <label>from <select id="yFrom" aria-label="First season"></select></label>
+    <label>to <select id="yTo" aria-label="Last season"></select></label>
+    <input type="search" id="franSearch" placeholder="Find a franchise (code or name)" aria-label="Find a franchise">
+    <button type="button" id="clearSel">Clear</button>
+  </div>
+  <div class="picker" id="picker"></div>
+  <p class="note" id="pickNote"></p>
+  <div class="legend" id="legend" aria-label="Legend"></div>
+  <div class="chart" id="lineChart"></div>
+</section>
+
+<section id="best" aria-labelledby="h-best">
+  <h2 id="h-best">Best teams ever</h2>
+  <p class="sub">NBA team-seasons, 1946-47 to 2025-26 (2026-27 is in progress and not ranked). ABA seasons are left out:
+    the two leagues never played each other, so their ratings are on separate scales.</p>
+  <div class="tables2">
+    <div><h3>Top 25 by peak Elo in the season</h3><div class="tw"><table id="t-peak"></table></div></div>
+    <div><h3>Top 25 by Elo at the end of the season (playoffs included)</h3><div class="tw"><table id="t-end"></table></div></div>
+  </div>
+  <p class="note" id="peakFlag"></p>
+</section>
+
+<section id="upsets" aria-labelledby="h-upsets">
+  <h2 id="h-upsets">Biggest upsets</h2>
+  <p class="sub">The 25 lowest pre-game win probabilities that won (NBA games, home court included).
+    Probabilities are the ratings' own pre-game numbers for past games. <span id="upsetSites"></span></p>
+  <div class="tables2">
+    <div><h3>Regular season</h3><div class="tw"><table id="t-up-reg"></table></div></div>
+    <div><h3>Playoffs</h3><div class="tw"><table id="t-up-po"></table></div></div>
+  </div>
+</section>
+
+<section id="home" aria-labelledby="h-home">
+  <h2 id="h-home">Home advantage over time</h2>
+  <p class="sub">Regular-season games with a home team (neutral-site games left out), per season, with 95% bootstrap intervals.
+    Marked: the 2019-20 bubble games (nominal home team, no crowd), 2020-21 (limited or no crowds all season), 2026-27 (in progress).</p>
+  <h3>Home team's share of wins</h3>
+  <div class="chart" id="haWin"></div>
+  <h3>Home edge in points (mean home margin)</h3>
+  <div class="chart" id="haMargin"></div>
+  <details><summary>Table: home advantage by season</summary><div class="tw"><table id="t-home"></table></div></details>
+  <p class="note">Before about 1980 many games were played at neutral or shared venues that the sources record as home games
+    (FiveThirtyEight's file has a venue note on 1,964 NBA games), and the two sources disagree on the home side for 686 games
+    (mostly the 1950s and 1960s), so the early seasons are noisier than their intervals show.</p>
+</section>
+
+<section id="champions" aria-labelledby="h-champions">
+  <h2 id="h-champions">Champions</h2>
+  <p class="sub">NBA (and BAA) champions with the champion's Elo after the final game; ABA champions are marked on the franchise lines as hollow dots.
+    Source: Wikidata for 1949-50 to 2020-21; the winner of the season's last playoff game otherwise (the two agree on all 72 of 72 seasons where both exist).</p>
+  <details open><summary>Table: champions by season</summary><div class="tw"><table id="t-champ"></table></div></details>
+</section>
+
+<section id="method" aria-labelledby="h-method">
+  <h2 id="h-method">Method and credits</h2>
+  <ul class="method">
+    <li>FiveThirtyEight's NBA Elo: K = 20; home court 100 Elo points (0 at neutral sites); margin-of-victory multiplier
+      (MOV + 3)<sup>0.8</sup> / (7.5 + 0.006 &times; the winner's Elo edge, home court included); each new season a team keeps 75% of its
+      distance from 1505; new franchises start at 1300 (the eleven teams that came over from the NBL and ABL in 1947-50 start at
+      FiveThirtyEight's own values); playoff games count.</li>
+    <li>1946-47 to 2014-15: run on FiveThirtyEight's game list. This run reproduces their published ratings to within 0.001 Elo on
+      all but four of 126,314 team-games (the 2015 Finals, where their file's update implies a different game-5 margin).</li>
+    <li>2015-16 on: the same method on the eoinamoore game list, regular season (NBA Cup group and knockout games included) and playoffs.
+      Left out: <span id="m-cup"></span> NBA Cup finals (they do not count in the standings) and <span id="m-playin"></span> play-in games.</li>
+    <li>Neutral sites from 2015-16: international games and the Las Vegas Cup semifinals (ESPN's neutral-site flag, plus games at the same
+      arenas), and the 2020 bubble (no home court; FiveThirtyEight's file has no precedent for it).</li>
+    <li>Franchise lines follow FiveThirtyEight's franchise grouping (for example, Charlotte 1988-2002, code CHH, sits on the New Orleans line).</li>
+    <li>Nothing here is a forecast. No betting lines, no predictions of upcoming games.</li>
+  </ul>
+  <p><strong>Data credits.</strong> FiveThirtyEight, NBA Elo data (CC BY 4.0; game results from Basketball-Reference).
+    eoinamoore, Historical NBA Data and Player Box Scores, Kaggle (CC0). Wikidata, seasons and champions (CC0).
+    Neutral-site flag: ESPN schedules as mirrored by sportsdataverse (flag only).</p>
+  <p class="note" id="render-status" data-ok="0">not rendered</p>
+</section>
+</main>
+<footer>Ratings computed locally. <span id="m-counts"></span></footer>
+
+<script>
+(function () {
+'use strict';
+var META = window.HIST_META, FRAN = window.HIST_FRAN, LINES = window.HIST_LINES, T = window.HIST_TABLES;
+if (!META || !FRAN || !LINES || !T) { throw new Error('data files missing (data/*.js)'); }
+
+var SVGNS = 'http://www.w3.org/2000/svg';
+var EPOCH = Date.UTC(1946, 10, 1);
+var MAXSEL = 8;
+var SLOTS = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7', '--s8'];
+
+function el(tag, attrs, text) {
+  var e = document.createElement(tag);
+  if (attrs) for (var k in attrs) { if (attrs[k] != null) e.setAttribute(k, attrs[k]); }
+  if (text != null) e.textContent = text;
+  return e;
+}
+function sv(tag, attrs) {
+  var e = document.createElementNS(SVGNS, tag);
+  if (attrs) for (var k in attrs) { if (attrs[k] != null) e.setAttribute(k, attrs[k]); }
+  return e;
+}
+function fmtDay(d) { return new Date(EPOCH + d * 86400000).toISOString().slice(0, 10); }
+function dayOf(y, m, d) { return Math.round((Date.UTC(y, m - 1, d) - EPOCH) / 86400000); }
+function seasonLabel(y) { return (y - 1) + '-' + String(y).slice(-2); }
+function f1(x) { return x == null ? '' : x.toFixed(1); }
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+var franById = {};
+FRAN.forEach(function (f, i) { f.idx = i; franById[f.id] = f; });
+var maxY = Math.max.apply(null, FRAN.map(function (f) { return f.lastY; }));
+var minY = Math.min.apply(null, FRAN.map(function (f) { return f.firstY; }));
+var lastDay = (function () { var p = META.lastGame.split('-'); return dayOf(+p[0], +p[1], +p[2]); })();
+
+// ---------- decoded series ----------
+var cache = {};
+function series(id) {
+  if (cache[id]) return cache[id];
+  var L = LINES[id], n = L.d.length, D = new Int32Array(n), E = new Float64Array(n), d = 0, e = 0;
+  for (var i = 0; i < n; i++) { d += L.d[i]; e += L.e[i]; D[i] = d; E[i] = e / 10; }
+  return (cache[id] = { D: D, E: E, L: L, n: n });
+}
+function lastIdxLE(D, x) { // last index with D[i] <= x, or -1
+  var lo = 0, hi = D.length - 1, ans = -1;
+  while (lo <= hi) { var m = (lo + hi) >> 1; if (D[m] <= x) { ans = m; lo = m + 1; } else hi = m - 1; }
+  return ans;
+}
+function runAt(runs, i) { var r = runs[0]; for (var k = 0; k < runs.length && runs[k][0] <= i; k++) r = runs[k]; return r[1]; }
+
+// ---------- selection state ----------
+var state = { sel: [], slot: {}, from: minY, to: maxY };
+function select(id) {
+  if (state.sel.indexOf(id) >= 0 || state.sel.length >= MAXSEL) return;
+  var used = state.sel.map(function (s) { return state.slot[s]; });
+  for (var k = 0; k < MAXSEL; k++) if (used.indexOf(k) < 0) { state.slot[id] = k; break; }
+  state.sel.push(id);
+}
+function deselect(id) { state.sel = state.sel.filter(function (s) { return s !== id; }); delete state.slot[id]; }
+function colorOf(id) { return 'var(' + SLOTS[state.slot[id]] + ')'; }
+
+// ---------- picker ----------
+var picker = document.getElementById('picker');
+var GROUPS = [['current', 'Current franchises'], ['defunct', 'Defunct NBA and BAA franchises'], ['aba', 'ABA only (1967-68 to 1975-76)']];
+var chipById = {};
+GROUPS.forEach(function (g) {
+  var box = el('div', { 'class': 'grp' });
+  box.appendChild(el('div', { 'class': 'grp-title' }, g[1]));
+  var chips = el('div', { 'class': 'chips' });
+  FRAN.filter(function (f) { return f.group === g[0]; }).forEach(function (f) {
+    var lab = el('label', { 'class': 'chip', title: f.id + ', ' + f.first + ' to ' + f.last + (f.codes.length > 1 ? ' (codes: ' + f.codes.join(', ') + ')' : '') });
+    var cb = el('input', { type: 'checkbox', value: f.id, 'aria-label': f.code + ' ' + f.id });
+    var key = el('span', { 'class': 'key' });
+    lab.appendChild(cb); lab.appendChild(key);
+    lab.appendChild(document.createTextNode(f.code + ' ' + f.id));
+    cb.addEventListener('change', function () { if (cb.checked) select(f.id); else deselect(f.id); refresh(); });
+    chips.appendChild(lab);
+    chipById[f.id] = { lab: lab, cb: cb, key: key, f: f };
+  });
+  box.appendChild(chips);
+  picker.appendChild(box);
+});
+document.getElementById('franSearch').addEventListener('input', function (e) {
+  var q = e.target.value.trim().toLowerCase();
+  Object.keys(chipById).forEach(function (id) {
+    var c = chipById[id], f = c.f;
+    var hit = !q || f.id.toLowerCase().indexOf(q) >= 0 || f.codes.some(function (x) { return x.toLowerCase().indexOf(q) >= 0; });
+    c.lab.style.display = hit ? '' : 'none';
+  });
+});
+document.getElementById('clearSel').addEventListener('click', function () { state.sel.slice().forEach(deselect); refresh(); });
+
+// ---------- range controls ----------
+var yFrom = document.getElementById('yFrom'), yTo = document.getElementById('yTo');
+for (var y = minY; y <= maxY; y++) {
+  yFrom.appendChild(el('option', { value: y }, seasonLabel(y)));
+  yTo.appendChild(el('option', { value: y }, seasonLabel(y)));
+}
+yFrom.value = state.from; yTo.value = state.to;
+var eraButtons = Array.prototype.slice.call(document.querySelectorAll('button[data-era]'));
+function setEra(name) {
+  eraButtons.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-era') === name ? 'true' : 'false'); });
+}
+eraButtons.forEach(function (b) {
+  b.addEventListener('click', function () {
+    var v = b.getAttribute('data-era');
+    if (v === 'all') { state.from = minY; state.to = maxY; }
+    else { var p = v.split('-'); state.from = +p[0]; state.to = p[1] === 'max' ? maxY : +p[1]; }
+    yFrom.value = state.from; yTo.value = state.to; setEra(v); refresh();
+  });
+});
+function onRange() {
+  var a = +yFrom.value, b = +yTo.value; if (a > b) { var t = a; a = b; b = t; }
+  state.from = a; state.to = b; yFrom.value = a; yTo.value = b; setEra(''); refresh();
+}
+yFrom.addEventListener('change', onRange); yTo.addEventListener('change', onRange);
+
+// ---------- franchise line chart ----------
+var lineBox = document.getElementById('lineChart');
+var champsByFran = {};
+T.champions.forEach(function (c) { (champsByFran[c.fran] = champsByFran[c.fran] || []).push(c); });
+
+function niceStep(span, target) {
+  var raw = span / target, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
+}
+
+var tipEl = el('div', { 'class': 'tooltip', role: 'status', 'aria-live': 'polite' }); tipEl.hidden = true;
+
+function drawLines() {
+  lineBox.textContent = '';
+  var W = Math.max(320, lineBox.clientWidth || 900), small = W < 560;
+  var H = small ? 300 : 420, mL = 44, mR = state.sel.length && state.sel.length <= 4 ? 48 : 12, mT = 10, mB = 26;
+  var x0 = META.seasonDays[state.from][0] - 20, x1 = META.seasonDays[state.to][1] + 20;
+  var lo = Infinity, hi = -Infinity, vis = {};
+  state.sel.forEach(function (id) {
+    var s = series(id), a = lastIdxLE(s.D, x0 - 1) + 1, b = lastIdxLE(s.D, x1);
+    vis[id] = [a, b];
+    for (var i = a; i <= b; i++) { if (s.E[i] < lo) lo = s.E[i]; if (s.E[i] > hi) hi = s.E[i]; }
+  });
+  if (!isFinite(lo)) { lo = 1300; hi = 1700; }
+  lo = Math.min(lo, 1500); hi = Math.max(hi, 1500);
+  lo = Math.floor((lo - 10) / 50) * 50; hi = Math.ceil((hi + 10) / 50) * 50;
+  var X = function (d) { return mL + (d - x0) / (x1 - x0) * (W - mL - mR); };
+  var Y = function (v) { return mT + (hi - v) / (hi - lo) * (H - mT - mB); };
+  var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', tabindex: '0',
+    'aria-label': 'Elo rating after every game for ' + (state.sel.length ? state.sel.join(', ') : 'no franchise selected') });
+  // grid + y ticks
+  var g = sv('g', { 'class': 'tick' });
+  var ys = niceStep(hi - lo, small ? 4 : 6);
+  for (var v = Math.ceil(lo / ys) * ys; v <= hi; v += ys) {
+    g.appendChild(sv('line', { 'class': v === 1500 ? 'refline' : 'gridline', x1: mL, x2: W - mR, y1: Y(v), y2: Y(v) }));
+    var t = sv('text', { x: mL - 6, y: Y(v) + 4, 'text-anchor': 'end' }); t.textContent = v; g.appendChild(t);
+  }
+  if (1500 % ys !== 0) g.appendChild(sv('line', { 'class': 'refline', x1: mL, x2: W - mR, y1: Y(1500), y2: Y(1500) }));
+  // x ticks (calendar years)
+  var y0 = new Date(EPOCH + x0 * 86400000).getUTCFullYear(), y1 = new Date(EPOCH + x1 * 86400000).getUTCFullYear();
+  var span = y1 - y0, xs = span > 50 ? 10 : span > 20 ? 5 : span > 8 ? 2 : 1;
+  if (small && xs < 20 && span > 40) xs = 20;
+  for (var yy = Math.ceil(y0 / xs) * xs; yy <= y1; yy += xs) {
+    var dx = X(dayOf(yy, 1, 1)); if (dx < mL || dx > W - mR) continue;
+    var tt = sv('text', { x: dx, y: H - 8, 'text-anchor': 'middle' }); tt.textContent = yy; g.appendChild(tt);
+    g.appendChild(sv('line', { 'class': 'gridline', x1: dx, x2: dx, y1: H - mB, y2: H - mB + 4 }));
+  }
+  g.appendChild(sv('line', { 'class': 'refline', x1: mL, x2: W - mR, y1: H - mB, y2: H - mB }));
+  svg.appendChild(g);
+  // lines
+  var labels = [];
+  var clipId = 'clipLines';
+  var defs = sv('defs'); var cp = sv('clipPath', { id: clipId });
+  cp.appendChild(sv('rect', { x: mL, y: 0, width: W - mL - mR, height: H - mB })); defs.appendChild(cp); svg.appendChild(defs);
+  var lg = sv('g', { 'clip-path': 'url(#' + clipId + ')' });
+  state.sel.forEach(function (id) {
+    var s = series(id), r = vis[id], a = r[0], b = r[1];
+    if (b < a) return;
+    var parts = [];
+    for (var i = a; i <= b; i++) parts.push((i === a ? 'M' : 'L') + X(s.D[i]).toFixed(1) + ',' + Y(s.E[i]).toFixed(1));
+    lg.appendChild(sv('path', { d: parts.join(''), fill: 'none', stroke: colorOf(id), 'stroke-width': 2,
+      'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'data-fran': id, 'data-points': b - a + 1 }));
+    labels.push({ id: id, y: Y(s.E[b]), x: X(s.D[b]) });
+  });
+  svg.appendChild(lg);
+  // champion marks
+  var mg = sv('g', { 'class': 'champ-marks' });
+  var surf = cssVar('--surface') || '#fcfcfb';
+  state.sel.forEach(function (id) {
+    (champsByFran[id] || []).forEach(function (c) {
+      if (c.day < x0 || c.day > x1) return;
+      var aba = c.lg === 'ABA';
+      var circ = sv('circle', { cx: X(c.day), cy: Y(c.elo), r: 5, fill: aba ? surf : colorOf(id),
+        stroke: aba ? colorOf(id) : surf, 'stroke-width': 2, 'class': 'champ-dot',
+        'data-fran': id, 'data-season': c.season, 'data-lg': c.lg, 'data-elo': f1(c.elo) });
+      var ti = sv('title'); ti.textContent = (aba ? 'ABA' : 'NBA') + ' champion ' + c.season + ': ' + c.code + ', Elo ' + f1(c.elo) + ' after the final game (' + c.date + ')';
+      circ.appendChild(ti); mg.appendChild(circ);
+    });
+  });
+  svg.appendChild(mg);
+  // direct labels (<= 4 series), nudged apart
+  if (state.sel.length && state.sel.length <= 4) {
+    labels.sort(function (p, q) { return p.y - q.y; });
+    for (var k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 14) labels[k].y = labels[k - 1].y + 14;
+    labels.forEach(function (p) {
+      var t = sv('text', { 'class': 'dlabel', x: Math.min(p.x, W - mR) + 6, y: p.y + 4 });
+      t.textContent = franById[p.id].code; svg.appendChild(t);
+    });
+  }
+  // crosshair + overlay
+  var ch = sv('line', { 'class': 'crosshair', y1: mT, y2: H - mB, visibility: 'hidden' });
+  svg.appendChild(ch);
+  var ov = sv('rect', { x: mL, y: mT, width: W - mL - mR, height: H - mT - mB, fill: 'transparent' });
+  svg.appendChild(ov);
+  var cur = null;
+  function show(day) {
+    day = Math.max(x0, Math.min(x1, day)); cur = day;
+    var px = X(day);
+    ch.setAttribute('x1', px); ch.setAttribute('x2', px); ch.setAttribute('visibility', 'visible');
+    tipEl.textContent = '';
+    tipEl.appendChild(el('div', { 'class': 'when' }, fmtDay(day)));
+    var rows = [];
+    state.sel.forEach(function (id) {
+      var s = series(id), i = lastIdxLE(s.D, day);
+      if (i < 0 || day - s.D[i] > 300) return; // before the franchise's first game, or long after it folded
+      var L = s.L, fl = L.f[i], won = L.p[i] > L.q[i], opp = FRAN[L.o[i]];
+      var site = fl & 2 ? 'vs ' : fl & 4 ? 'at ' : 'neutral vs ';
+      var yid = runAt(L.s, i);
+      var os = series(opp.id), oi = lastIdxLE(os.D, s.D[i]);
+      var oppCode = oi >= 0 ? runAt(os.L.c, oi) : opp.code;
+      var desc = runAt(L.c, i) + ', after ' + (won ? 'W ' : 'L ') + L.p[i] + '-' + L.q[i] + ' ' + site +
+        oppCode + ', ' + fmtDay(s.D[i]) + (fl & 1 ? ', playoffs' : '') + ' (' + seasonLabel(yid) + ')';
+      rows.push({ id: id, v: s.E[i], desc: desc });
+    });
+    rows.sort(function (p, q) { return q.v - p.v; });
+    rows.forEach(function (r) {
+      var row = el('div', { 'class': 'row' });
+      var k = el('span', { 'class': 'k' }); k.style.background = colorOf(r.id);
+      row.appendChild(k); row.appendChild(el('span', { 'class': 'v' }, f1(r.v)));
+      row.appendChild(el('span', { 'class': 'd' }, r.desc)); tipEl.appendChild(row);
+    });
+    if (!rows.length) tipEl.appendChild(el('div', { 'class': 'd' }, state.sel.length ? 'No selected franchise played around this date.' : 'Pick a franchise above.'));
+    tipEl.hidden = false;
+    var bw = lineBox.clientWidth, scale = bw / W, left = px * scale + 14;
+    var tw = tipEl.offsetWidth || 240;
+    if (left + tw > bw) left = Math.max(0, px * scale - tw - 14);
+    tipEl.style.left = left + 'px'; tipEl.style.top = '8px';
+  }
+  function hide() { ch.setAttribute('visibility', 'hidden'); tipEl.hidden = true; cur = null; }
+  function evDay(ev) {
+    var r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * (W / r.width);
+    return Math.round(x0 + (px - mL) / (W - mL - mR) * (x1 - x0));
+  }
+  ov.addEventListener('pointermove', function (ev) { show(evDay(ev)); });
+  ov.addEventListener('pointerdown', function (ev) { show(evDay(ev)); });
+  ov.addEventListener('pointerleave', hide);
+  svg.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault();
+    var step = (x1 - x0) / 120;
+    show((cur == null ? x1 : cur) + (ev.key === 'ArrowLeft' ? -step : step));
+  });
+  svg.addEventListener('blur', hide);
+  lineBox.appendChild(svg);
+  lineBox.appendChild(tipEl);
+}
+
+function drawLegend() {
+  var lg = document.getElementById('legend'); lg.textContent = '';
+  state.sel.forEach(function (id) {
+    var it = el('span', { 'class': 'item' }); var k = el('span', { 'class': 'key' }); k.style.background = colorOf(id);
+    it.appendChild(k); it.appendChild(document.createTextNode(franById[id].code + ' ' + id)); lg.appendChild(it);
+  });
+  if (state.sel.length) {
+    var a = el('span', { 'class': 'item' }); a.appendChild(el('span', { 'class': 'dot fill' })); a.appendChild(document.createTextNode('NBA/BAA title')); lg.appendChild(a);
+    var b = el('span', { 'class': 'item' }); b.appendChild(el('span', { 'class': 'dot' })); b.appendChild(document.createTextNode('ABA title')); lg.appendChild(b);
+  }
+}
+
+function syncPicker() {
+  var full = state.sel.length >= MAXSEL;
+  Object.keys(chipById).forEach(function (id) {
+    var c = chipById[id], on = state.sel.indexOf(id) >= 0;
+    c.cb.checked = on; c.lab.classList.toggle('on', on);
+    c.cb.disabled = !on && full; c.lab.classList.toggle('disabled', !on && full);
+    c.key.style.background = on ? colorOf(id) : 'transparent';
+  });
+  document.getElementById('pickNote').textContent = full ? 'Eight franchises selected (the most this chart shows). Clear one to pick another.' : '';
+}
+
+function refresh() { syncPicker(); drawLegend(); drawLines(); }
+
+// ---------- tables ----------
+function fillTable(id, cols, rows, rowAttrs) {
+  var t = document.getElementById(id); t.textContent = '';
+  var thead = el('thead'), tr = el('tr');
+  cols.forEach(function (c) { tr.appendChild(el('th', { 'class': c.num ? 'num' : null, scope: 'col' }, c.h)); });
+  thead.appendChild(tr); t.appendChild(thead);
+  var tb = el('tbody');
+  rows.forEach(function (r, i) {
+    var row = el('tr', rowAttrs ? rowAttrs(r, i) : null);
+    cols.forEach(function (c) {
+      var v = c.f(r, i), td = el('td', { 'class': c.num ? 'num' : null });
+      if (v && v.nodeType) td.appendChild(v); else td.textContent = v == null ? '' : v;
+      row.appendChild(td);
+    });
+    tb.appendChild(row);
+  });
+  t.appendChild(tb);
+}
+function champCell(r) { return r.champ ? 'champion' : ''; }
+var teamCols = function (which) {
+  return [
+    { h: '#', num: true, f: function (r, i) { return i + 1; } },
+    { h: 'Season', f: function (r) { return r.season; } },
+    { h: 'Team', f: function (r) { return r.code; } },
+    { h: 'Elo', num: true, f: function (r) { return f1(r.elo); } },
+    { h: which === 'peak' ? 'Peak date' : 'Last game', f: function (r) { return r.date; } },
+    { h: 'W-L', num: true, f: function (r) { return r.w + '-' + r.l; } },
+    { h: 'Title', f: champCell }
+  ];
+};
+fillTable('t-peak', teamCols('peak'), T.topPeak, function (r) { return { 'data-check': 'peak-' + r.season + '-' + r.code }; });
+fillTable('t-end', teamCols('end'), T.topEnd, function (r) { return { 'data-check': 'end-' + r.season + '-' + r.code }; });
+document.getElementById('peakFlag').textContent = T.currentPeakFlag.length
+  ? '2026-27 so far: ' + T.currentPeakFlag.map(function (r) { return r.code + ' peaked at ' + r.peak.toFixed(1); }).join('; ') + ', which would rank in the top 25.'
+  : 'No 2026-27 team has yet reached the top-25 peak level (season in progress, not ranked).';
+
+var upCols = [
+  { h: '#', num: true, f: function (r, i) { return i + 1; } },
+  { h: 'Date', f: function (r) { return r.date; } },
+  { h: 'Winner', f: function (r) { return r.w + (r.site === 'away' ? ' at ' : r.site === 'home' ? ' vs ' : ' (neutral) vs ') + r.l; } },
+  { h: 'Score', num: true, f: function (r) { return r.score; } },
+  { h: 'Win prob.', num: true, f: function (r) { return (100 * r.p).toFixed(1) + '%'; } },
+  { h: 'Elo W / L', num: true, f: function (r) { return f1(r.we) + ' / ' + f1(r.le); } }
+];
+fillTable('t-up-reg', upCols, T.upsetsReg, function (r) { return { 'data-check': 'upset-reg-' + r.date + '-' + r.w }; });
+fillTable('t-up-po', upCols, T.upsetsPo, function (r) { return { 'data-check': 'upset-po-' + r.date + '-' + r.w }; });
+(function () {
+  var all = T.upsetsReg.concat(T.upsetsPo), away = all.filter(function (r) { return r.site === 'away'; }).length;
+  document.getElementById('upsetSites').textContent = away === all.length
+    ? 'All ' + all.length + ' are road wins.' : away + ' of the ' + all.length + ' are road wins.';
+})();
+
+function pct(x) { return (100 * x).toFixed(1); }
+fillTable('t-home', [
+  { h: 'Season', f: function (r) { var s = el('span', null, r.group); if (r.mark) s.appendChild(el('span', { 'class': 'mark' }, r.mark)); return s; } },
+  { h: 'Games', num: true, f: function (r) { return r.n; } },
+  { h: 'Home win %', num: true, f: function (r) { return pct(r.hw); } },
+  { h: '95% interval', num: true, f: function (r) { return pct(r.hwlo) + ' to ' + pct(r.hwhi); } },
+  { h: 'Home margin', num: true, f: function (r) { return r.m.toFixed(2); } },
+  { h: '95% interval', num: true, f: function (r) { return r.mlo.toFixed(2) + ' to ' + r.mhi.toFixed(2); } }
+], T.homeAdv, function (r) { return { 'class': r.mark ? 'flag' : null }; });
+
+var nbaChamps = T.champions.filter(function (c) { return c.lg === 'NBA'; }).slice().reverse();
+fillTable('t-champ', [
+  { h: 'Season', f: function (r) { return r.season; } },
+  { h: 'Champion', f: function (r) { return r.code; } },
+  { h: 'Franchise', f: function (r) { return r.fran; } },
+  { h: 'Runner-up', f: function (r) { return r.runner; } },
+  { h: 'Final game', f: function (r) { return r.date; } },
+  { h: 'Elo after', num: true, f: function (r) { return f1(r.elo); } },
+  { h: 'Source', f: function (r) { return r.source; } }
+], nbaChamps, function (r) { return { 'data-check': 'champ-' + r.season }; });
+
+// ---------- home advantage charts ----------
+function drawSeasonChart(boxId, key, loK, hiK, opts) {
+  var box = document.getElementById(boxId); box.textContent = '';
+  var rows = T.homeAdv;
+  var W = Math.max(320, box.clientWidth || 900), small = W < 560, H = small ? 220 : 260, mL = 44, mR = 14, mT = 10, mB = 26;
+  var ya = Math.min.apply(null, rows.map(function (r) { return r[loK]; })), yb = Math.max.apply(null, rows.map(function (r) { return r[hiK]; }));
+  ya = Math.min(ya, opts.ref); yb = Math.max(yb, opts.ref);
+  var st = niceStep(yb - ya, small ? 4 : 5); ya = Math.floor(ya / st) * st; yb = Math.ceil(yb / st) * st;
+  var xa = minY - 0.5, xb = maxY + 0.5;
+  function xpos(r) { return r.group === '2019-20 bubble' ? r.y + 0.35 : r.y; }
+  var X = function (v) { return mL + (v - xa) / (xb - xa) * (W - mL - mR); };
+  var Y = function (v) { return mT + (yb - v) / (yb - ya) * (H - mT - mB); };
+  var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': opts.label });
+  var g = sv('g', { 'class': 'tick' });
+  for (var v = ya; v <= yb + 1e-9; v += st) {
+    var vv = Math.round(v * 1000) / 1000;
+    g.appendChild(sv('line', { 'class': Math.abs(vv - opts.ref) < 1e-9 ? 'refline' : 'gridline', x1: mL, x2: W - mR, y1: Y(vv), y2: Y(vv) }));
+    var t = sv('text', { x: mL - 6, y: Y(vv) + 4, 'text-anchor': 'end' }); t.textContent = opts.fmt(vv); g.appendChild(t);
+  }
+  if ((opts.ref - ya) % st !== 0) g.appendChild(sv('line', { 'class': 'refline', x1: mL, x2: W - mR, y1: Y(opts.ref), y2: Y(opts.ref) }));
+  for (var yy = Math.ceil(minY / 10) * 10; yy <= maxY; yy += (small ? 20 : 10)) {
+    var tt = sv('text', { x: X(yy), y: H - 8, 'text-anchor': 'middle' }); tt.textContent = yy - 1 + '-' + String(yy).slice(-2); g.appendChild(tt);
+  }
+  g.appendChild(sv('line', { 'class': 'refline', x1: mL, x2: W - mR, y1: H - mB, y2: H - mB }));
+  svg.appendChild(g);
+  var main = rows.filter(function (r) { return r.group !== '2019-20 bubble'; });
+  var band = main.map(function (r) { return X(r.y).toFixed(1) + ',' + Y(r[hiK]).toFixed(1); })
+    .concat(main.slice().reverse().map(function (r) { return X(r.y).toFixed(1) + ',' + Y(r[loK]).toFixed(1); }));
+  svg.appendChild(sv('polygon', { points: band.join(' '), fill: 'var(--band)', stroke: 'none' }));
+  svg.appendChild(sv('path', { d: main.map(function (r, i) { return (i ? 'L' : 'M') + X(r.y).toFixed(1) + ',' + Y(r[key]).toFixed(1); }).join(''),
+    fill: 'none', stroke: 'var(--s1)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  var surf = cssVar('--surface') || '#fcfcfb';
+  rows.forEach(function (r) {
+    if (!r.mark) return;
+    var cx = X(xpos(r)), cy = Y(r[key]);
+    if (r.group === '2019-20 bubble') {
+      svg.appendChild(sv('line', { x1: cx, x2: cx, y1: Y(r[loK]), y2: Y(r[hiK]), stroke: 'var(--s2)', 'stroke-width': 1.5 }));
+      svg.appendChild(sv('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, transform: 'rotate(45 ' + cx + ' ' + cy + ')', fill: 'var(--s2)', stroke: surf, 'stroke-width': 2 }));
+    } else {
+      svg.appendChild(sv('circle', { cx: cx, cy: cy, r: 5, fill: surf, stroke: 'var(--s1)', 'stroke-width': 2 }));
+    }
+  });
+  // annotations
+  var bub = rows.filter(function (r) { return r.group === '2019-20 bubble'; })[0];
+  var ann = [];
+  if (bub) ann.push({ x: X(xpos(bub)), y: Y(bub[key]), t: 'bubble' });
+  var c21 = rows.filter(function (r) { return r.y === 2021; })[0];
+  if (c21) ann.push({ x: X(c21.y), y: Y(c21[key]), t: 'no/limited crowds' });
+  ann.forEach(function (a, i) {
+    var t = sv('text', { 'class': 'dlabel', x: a.x - 8, y: a.y + (i ? 18 : -10), 'text-anchor': 'end' }); t.textContent = a.t; svg.appendChild(t);
+  });
+  // hover: one hit column per row
+  var tip = el('div', { 'class': 'tooltip' }); tip.hidden = true;
+  var colW = (W - mL - mR) / (xb - xa);
+  rows.forEach(function (r) {
+    var hit = sv('rect', { x: X(xpos(r)) - colW / 2, y: mT, width: r.group === '2019-20 bubble' ? colW * 0.5 : colW, height: H - mT - mB, fill: 'transparent', tabindex: '-1' });
+    hit.addEventListener('pointerenter', function () {
+      tip.textContent = '';
+      tip.appendChild(el('div', { 'class': 'when' }, r.group + (r.mark ? ' (' + r.mark + ')' : '')));
+      var row = el('div', null); row.appendChild(el('span', { 'class': 'v' }, opts.fmtTip(r[key])));
+      row.appendChild(el('span', { 'class': 'd' }, '  95%: ' + opts.fmtTip(r[loK]) + ' to ' + opts.fmtTip(r[hiK]) + ', n = ' + r.n + ' games'));
+      tip.appendChild(row); tip.hidden = false;
+      var bw = box.clientWidth, sc = bw / W, left = X(xpos(r)) * sc + 10, tw = tip.offsetWidth || 220;
+      if (left + tw > bw) left = Math.max(0, X(xpos(r)) * sc - tw - 10);
+      tip.style.left = left + 'px'; tip.style.top = '4px';
+    });
+    hit.addEventListener('pointerleave', function () { tip.hidden = true; });
+    svg.appendChild(hit);
+  });
+  box.appendChild(svg); box.appendChild(tip);
+}
+function drawHome() {
+  drawSeasonChart('haWin', 'hw', 'hwlo', 'hwhi', { ref: 0.5, label: 'Home win share by season with 95% intervals',
+    fmt: function (v) { return Math.round(v * 100) + '%'; }, fmtTip: function (v) { return (100 * v).toFixed(1) + '%'; } });
+  drawSeasonChart('haMargin', 'm', 'mlo', 'mhi', { ref: 0, label: 'Mean home margin in points by season with 95% intervals',
+    fmt: function (v) { return (v > 0 ? '+' : '') + v; }, fmtTip: function (v) { return (v > 0 ? '+' : '') + v.toFixed(2) + ' pts'; } });
+}
+
+document.getElementById('m-cup').textContent = META.cupFinalsLeftOut;
+document.getElementById('m-playin').textContent = META.playinLeftOut;
+document.getElementById('m-counts').textContent = META.nGames.toLocaleString('en-US') + ' games rated (' +
+  META.nGames538.toLocaleString('en-US') + ' from FiveThirtyEight\'s list to 2014-15, ' + META.nGamesCsv.toLocaleString('en-US') +
+  ' from the eoinamoore list since), ' + META.firstGame + ' to ' + META.lastGame + '.';
+
+['Celtics', 'Lakers', 'Warriors', 'Bulls'].forEach(function (id) { if (franById[id]) select(id); });
+refresh();
+drawHome();
+var rt = null;
+window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { drawLines(); drawHome(); }, 150); });
+if (window.matchMedia) {
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  if (mq.addEventListener) mq.addEventListener('change', function () { drawLines(); drawHome(); });
+}
+
+var rs = document.getElementById('render-status');
+rs.textContent = 'rendered: ' + document.querySelectorAll('#lineChart path[data-fran]').length + ' lines, ' +
+  document.querySelectorAll('#lineChart .champ-dot').length + ' title marks, ' +
+  document.querySelectorAll('#t-peak tbody tr').length + ' peak rows, ' +
+  document.querySelectorAll('#t-champ tbody tr').length + ' champion rows, errors ' + window.__errs.length;
+rs.setAttribute('data-ok', window.__errs.length ? '0' : '1');
+})();
+</script>
+<div class="hu-foot">Hoop Universe · Not affiliated with the NBA or its teams · <a href="../../about/">About and credits</a></div></body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "slug": "draft",
+  "entry": "draft.html",
+  "files": [],
+  "title": "Draft picks and the combine",
+  "replacements": [
+    {
+      "old": "Local research page, generated\n2026-12-06 18:45 UTC.",
+      "new": "Page generated 2026-12-06 18:45 UTC.",
+      "why": "drops the 'local research page' internal label; keeps the date"
+    }
+  ],
+  "extra_css": ""
+}

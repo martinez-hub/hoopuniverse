@@ -1,0 +1,94 @@
+/* Hoop Universe: design tokens and shared layout.
+   Type: Bricolage Grotesque (display + body), IBM Plex Mono (numbers, labels). */
+*{ margin:0; padding:0; box-sizing:border-box; }
+html{ scroll-behavior:smooth; }
+:root{ --font-display:'Bricolage Grotesque',system-ui,sans-serif; --font-body:'Bricolage Grotesque',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,monospace; --radius:14px; }
+:root[data-theme="light"]{
+  --bg:#f7f3ec; --surface:#efe7d8; --surface-2:#e9dfcd;
+  --text:#1b1712; --muted:#5d5447; --faint:#6b6152;
+  --line:#dfd4c1; --accent:#c2410c; --accent-ink:#9a3412;
+}
+:root[data-theme="dark"]{
+  --bg:#121110; --surface:#1b1917; --surface-2:#221f1c;
+  --text:#efe9df; --muted:#aaa093; --faint:#988e80;
+  --line:#2e2a25; --accent:#fb923c; --accent-ink:#fdba74;
+}
+body{ font-family:var(--font-body); background:var(--bg); color:var(--text); line-height:1.6;
+  -webkit-font-smoothing:antialiased; min-height:100vh; display:flex; flex-direction:column; }
+a{ color:var(--accent); }
+a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:4px; }
+.wrap{ width:100%; max-width:1080px; margin:0 auto; padding:2.5rem 2.5rem 4rem; flex:1; }
+
+/* nav */
+.nav{ position:sticky; top:0; z-index:50; background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+.nav-inner{ max-width:1080px; margin:0 auto; padding:.9rem 2.5rem; display:flex; align-items:center; justify-content:space-between; position:relative; }
+.brand{ display:flex; align-items:center; gap:.55rem; font-family:var(--font-display); font-weight:800; font-size:1.15rem;
+  letter-spacing:-.02em; color:var(--text); text-decoration:none; }
+.brand img{ width:26px; height:26px; }
+.nav-menu{ list-style:none; display:flex; align-items:center; gap:1.6rem; }
+.nav-menu a{ color:var(--muted); text-decoration:none; font-weight:500; }
+.nav-menu a:hover, .nav-menu a.active{ color:var(--text); }
+.nav-menu a.active{ box-shadow:inset 0 -2px 0 var(--accent); }
+.toggle{ font-family:var(--font-mono); font-size:.75rem; background:none; border:1px solid var(--line); color:var(--muted);
+  border-radius:999px; padding:.25rem .7rem; cursor:pointer; }
+.nav-burger{ display:none; flex-direction:column; gap:4px; background:none; border:0; cursor:pointer; padding:.4rem; }
+.nav-burger span{ width:20px; height:2px; background:var(--text); }
+
+/* type */
+.page-title{ font-family:var(--font-display); font-weight:800; font-size:clamp(2.2rem,5vw,3.4rem); letter-spacing:-.03em; line-height:1.05; margin-bottom:1rem; }
+.lead{ font-size:1.15rem; color:var(--muted); max-width:66ch; margin-bottom:2rem; }
+.section-title{ font-family:var(--font-display); font-weight:700; font-size:1.5rem; letter-spacing:-.01em; margin-bottom:1.2rem; }
+.kicker{ font-family:var(--font-mono); font-size:.75rem; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); margin-bottom:.6rem; }
+section{ margin-bottom:3.5rem; }
+.empty{ color:var(--muted); font-style:italic; padding:1rem 0; }
+
+/* home: hero */
+.hero{ padding:1.5rem 0 2.5rem; border-bottom:1px solid var(--line); margin-bottom:2.5rem; }
+.hero .page-title{ max-width:16ch; }
+.hero .page-title em{ font-style:normal; color:var(--accent); }
+
+/* home: tonight's picks */
+.slate-day{ font-family:var(--font-mono); font-size:.8rem; color:var(--faint); font-weight:500; margin-bottom:.8rem; }
+.picks{ list-style:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:.8rem; }
+.pick{ display:grid; grid-template-columns:1fr auto; gap:.2rem .8rem; padding:.9rem 1rem; background:var(--surface);
+  border:1px solid var(--line); border-radius:var(--radius); }
+.pick-teams{ font-family:var(--font-display); font-weight:700; font-size:1.1rem; }
+.pick-teams .at{ color:var(--faint); font-weight:400; font-size:.95rem; }
+.pick-time{ font-family:var(--font-mono); font-size:.75rem; color:var(--faint); align-self:center; }
+.pick-fav{ grid-column:1 / -1; font-family:var(--font-mono); font-size:.85rem; color:var(--accent); font-variant-numeric:tabular-nums; }
+.more{ margin-top:1rem; }
+.more a{ font-weight:600; text-decoration:none; }
+
+/* home: project cards */
+.cards{ display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:1rem; }
+.card{ display:flex; flex-direction:column; gap:.5rem; padding:1.3rem 1.3rem 1.4rem; border:1px solid var(--line); border-radius:var(--radius);
+  background:var(--surface); color:var(--text); text-decoration:none; transition:transform .2s ease, border-color .2s ease; }
+.card:hover{ transform:translateY(-2px); border-color:var(--accent); }
+.card-title{ font-family:var(--font-display); font-weight:700; font-size:1.25rem; letter-spacing:-.01em; }
+.card-blurb{ color:var(--muted); }
+.badge{ align-self:flex-start; font-family:var(--font-mono); font-size:.68rem; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--accent-ink); border:1px solid var(--accent); border-radius:999px; padding:.05rem .55rem; }
+@media (prefers-reduced-motion:reduce){ .card{ transition:none; } .card:hover{ transform:none; } }
+
+/* about */
+.prose p, .prose li{ font-size:1.08rem; max-width:70ch; }
+.prose p{ margin-bottom:1rem; }
+.prose ul{ margin:0 0 1rem 1.2rem; }
+.prose h2{ font-family:var(--font-display); font-weight:700; font-size:1.35rem; margin:2rem 0 .7rem; }
+
+/* footer */
+footer{ border-top:1px solid var(--line); }
+.footer-inner{ max-width:1080px; margin:0 auto; padding:1.4rem 2.5rem; display:flex; flex-wrap:wrap; gap:.4rem 1.6rem;
+  font-family:var(--font-mono); font-size:.72rem; color:var(--faint); }
+.footer-inner a{ color:var(--faint); }
+
+@media (max-width:760px){
+  .nav-burger{ display:flex; }
+  .nav-menu{ position:absolute; top:100%; left:0; right:0; flex-direction:column; align-items:flex-start; gap:1rem;
+    padding:1.2rem 1rem; background:var(--bg); border-bottom:1px solid var(--line); display:none; }
+  .nav-menu.open{ display:flex; }
+  .wrap{ padding:1.6rem 1rem 3rem; }
+  .nav-inner, .footer-inner{ padding-left:1rem; padding-right:1rem; }
+}

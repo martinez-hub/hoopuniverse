@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hoop Universe</title>
+<meta name="description" content="Basketball projects: daily NBA predictions and more, built from public data.">
+<meta property="og:title" content="Hoop Universe">
+<meta property="og:description" content="Daily NBA predictions and more basketball projects.">
+<meta property="og:type" content="website">
+<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/hu.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="./"><img src="assets/favicon.svg" alt="">Hoop Universe</a>
+    <button class="nav-burger" id="navBurger" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
+    <ul class="nav-menu" id="navMenu">
+      <li><a href="./" class="active">Home</a></li>
+      <li><a href="predictions/">Predictions</a></li>
+      <li><a href="about/">About</a></li>
+      <li><button class="toggle" id="themeToggle" aria-label="Toggle theme">Dark</button></li>
+    </ul>
+  </div>
+</nav>
+
+<main class="wrap">
+  <header class="hero">
+    <p class="kicker">Hoop Universe</p>
+    <h1 class="page-title">Basketball, <em>modeled</em>.</h1>
+    <p class="lead">Daily NBA predictions and a growing set of basketball projects, built from public data and checked against what really happens.</p>
+  </header>
+
+  <section aria-labelledby="tonight-h">
+    <h2 class="section-title" id="tonight-h">Next games</h2>
+    <div id="slate"><p class="empty">Loading the latest picks.</p></div>
+  </section>
+
+  <section aria-labelledby="projects-h">
+    <h2 class="section-title" id="projects-h">Projects</h2>
+    <div id="projects" class="cards"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="footer-inner"><span>Hoop Universe</span><span>Not affiliated with the NBA or its teams</span><span>Predictions are for fun, not betting advice</span><a href="about/">About and credits</a></div>
+</footer>
+<script src="assets/hu.js"></script>
+<script type="module" src="assets/home.js"></script>
+</body>
+</html>

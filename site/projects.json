@@ -5,7 +5,8 @@
     "blurb": "Who wins every NBA game, by how much, and each rotation player's line. Retrained every morning.",
     "href": "predictions/",
     "status": "live",
-    "added": "2026-10-27"
+    "added": "2026-10-27",
+    "arena": {"spot": "jumbotron"}
   },
   {
     "slug": "shots",
@@ -13,7 +14,8 @@
     "blurb": "Where NBA shots come from and how well they go in, for the league, any team or any player since 1996-97.",
     "href": "projects/shots/",
     "status": "live",
-    "added": "2026-12-18"
+    "added": "2026-12-18",
+    "arena": {"spot": "floor"}
   },
   {
     "slug": "elo",
@@ -21,7 +23,8 @@
     "blurb": "Eighty seasons of team strength: every franchise's rating, the best teams ever, the biggest upsets and home advantage.",
     "href": "projects/elo/",
     "status": "live",
-    "added": "2026-12-18"
+    "added": "2026-12-18",
+    "arena": {"spot": "rafters"}
   },
   {
     "slug": "draft",
@@ -29,7 +32,8 @@
     "blurb": "How many minutes players get by draft pick, and whether combine measurements add anything.",
     "href": "projects/draft/",
     "status": "live",
-    "added": "2026-12-18"
+    "added": "2026-12-18",
+    "arena": {"spot": "scorers-table"}
   },
   {
     "slug": "wnba",
@@ -37,6 +41,7 @@
     "blurb": "An early WNBA win-probability model with its data audit and baseline scores. Experimental.",
     "href": "projects/wnba/",
     "status": "experimental",
-    "added": "2026-12-18"
+    "added": "2026-12-18",
+    "arena": {"spot": "wnba-banner"}
   }
 ]

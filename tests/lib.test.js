@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { escapeHTML, etDate, nextSlate, validateProjects, projectCardHTML, DATA_URL } from '../site/assets/lib.js';
+import { SPOT_IDS } from '../site/assets/arena/spots.js';
 
 const latest = {
   teams: {
@@ -59,6 +60,27 @@ test('validateProjects accepts a good list and names each problem', () => {
   assert.ok(errs.some(e => e.includes('status must be live or experimental')));
   assert.ok(errs.some(e => e.includes('duplicate slug a')));
   assert.deepEqual(validateProjects('nope'), ['projects.json must be a list']);
+});
+
+const proj = (slug, arena) => ({ slug, title: 'T', blurb: 'b', href: `${slug}/`, status: 'live', added: '2026-12-18', ...(arena === undefined ? {} : { arena }) });
+
+test('validateProjects: arena is optional, and its spot must be a known arena spot', () => {
+  assert.deepEqual(validateProjects([proj('a'), proj('b', { spot: 'floor' })]), []);
+  assert.deepEqual(validateProjects(SPOT_IDS.map(id => proj(`p-${id}`, { spot: id }))), []);
+  const errs = validateProjects([proj('a', { spot: 'parking-lot' }), proj('b', 'floor'), proj('c', {}), proj('d', null)]);
+  assert.equal(errs.filter(e => e.includes('arena.spot must be one of')).length, 4);
+  assert.ok(errs.some(e => e.startsWith('project 0:')) && errs.some(e => e.startsWith('project 3:')));
+});
+
+test('validateProjects: no two projects may share an arena spot', () => {
+  const errs = validateProjects([proj('a', { spot: 'jumbotron' }), proj('b', { spot: 'floor' }), proj('c', { spot: 'jumbotron' })]);
+  assert.deepEqual(errs, ['project 2: arena spot jumbotron is already used by project 0']);
+});
+
+test('the real projects.json places five projects in the arena', () => {
+  const list = JSON.parse(readFileSync(new URL('../site/projects.json', import.meta.url), 'utf8'));
+  const placed = Object.fromEntries(list.filter(p => p.arena).map(p => [p.slug, p.arena.spot]));
+  assert.deepEqual(placed, { predictions: 'jumbotron', shots: 'floor', elo: 'rafters', draft: 'scorers-table', wnba: 'wnba-banner' });
 });
 
 test('projectCardHTML escapes text and marks experimental projects', () => {

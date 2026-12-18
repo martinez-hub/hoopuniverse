@@ -1,4 +1,5 @@
 // Pure helpers for the Hoop Universe pages. No DOM access, so Node can test them.
+import { SPOT_IDS } from './arena/spots.js';
 
 export const DATA_URL = 'https://martinez-hub.github.io/nbaPredicts/data/';
 
@@ -42,6 +43,7 @@ export function validateProjects(list) {
   if (!Array.isArray(list)) return ['projects.json must be a list'];
   const errors = [];
   const seen = new Set();
+  const spotOwner = new Map();
   list.forEach((p, i) => {
     const item = p || {};
     REQUIRED.forEach(k => {
@@ -53,6 +55,13 @@ export function validateProjects(list) {
     }
     if (seen.has(item.slug)) errors.push(`project ${i}: duplicate slug ${item.slug}`);
     seen.add(item.slug);
+    // optional place in the home arena: {"spot": one of SPOT_IDS}, at most one project per spot
+    if (typeof item === 'object' && 'arena' in item) {
+      const spot = item.arena && typeof item.arena === 'object' ? item.arena.spot : undefined;
+      if (!SPOT_IDS.includes(spot)) errors.push(`project ${i}: arena.spot must be one of ${SPOT_IDS.join(', ')}`);
+      else if (spotOwner.has(spot)) errors.push(`project ${i}: arena spot ${spot} is already used by project ${spotOwner.get(spot)}`);
+      else spotOwner.set(spot, i);
+    }
   });
   return errors;
 }

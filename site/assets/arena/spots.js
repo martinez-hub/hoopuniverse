@@ -1,0 +1,81 @@
+// Arena home: pure helpers (no DOM, no THREE), so Node can test them.
+// Spots are the places in the arena a project can claim with "arena": {"spot": ...} in projects.json.
+
+export const SPOT_IDS = ['jumbotron', 'floor', 'rafters', 'scorers-table', 'wnba-banner', 'center-court', 'tunnel'];
+
+// How each spot is named in the keyboard list ("Predictions, on the scoreboard").
+export const SPOT_PLACES = {
+  jumbotron: 'the scoreboard', floor: 'the floor', rafters: 'the rafters', 'scorers-table': "the scorer's table",
+  'wnba-banner': 'the WNBA banner', 'center-court': 'centre court', tunnel: 'the tunnel',
+};
+
+// One entry per placed project, in SPOT_IDS order. Projects without a spot, and unknown spots, are left out;
+// if two projects claim a spot (validateProjects reports that), the first one keeps it.
+export function spotsFrom(projects) {
+  const list = Array.isArray(projects) ? projects : [];
+  const out = [];
+  for (const spot of SPOT_IDS) {
+    const p = list.find(q => q && q.arena && q.arena.spot === spot);
+    if (p) out.push({ spot, slug: p.slug, title: p.title, blurb: p.blurb, href: p.href, status: p.status });
+  }
+  return out;
+}
+
+// The first-visit tour: up to 4 stops, jumbotron, floor, rafters, then the next present spot.
+export function tourStops(spots) {
+  const rank = s => SPOT_IDS.indexOf(s.spot);
+  return (spots || []).filter(s => rank(s) >= 0).sort((a, b) => rank(a) - rank(b)).slice(0, 4);
+}
+
+export const NAME_MAX = 26;
+export function truncate(s, n = NAME_MAX) {
+  const t = String(s);
+  return t.length <= n ? t : t.slice(0, n - 1) + '…';
+}
+
+const WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+
+// The jumbotron's text from lib.nextSlate()'s output: a title ("TONIGHT" when the slate is today's, else its
+// weekday) and one line per game, "OKC 62% · OKC at CHA 7:00 PM", at most maxGames lines. Canvas text, so no
+// escaping; each team name is cut to 26 characters. opts.fmtTime(isoStart) formats the tip time (left off when
+// absent); opts.today is today's US Eastern date, YYYY-MM-DD.
+export function boardLines(slate, maxGames, opts = {}) {
+  const games = (slate && slate.games) || [];
+  if (!games.length) return { title: 'NO GAMES', lines: [] };
+  const n = Number.isFinite(maxGames) ? Math.max(0, Math.floor(maxGames)) : games.length;
+  const title = slate.date === opts.today ? 'TONIGHT' : WEEKDAYS[new Date(slate.date + 'T12:00:00Z').getUTCDay()];
+  const lines = games.slice(0, n).map(g => {
+    const time = opts.fmtTime ? ' ' + opts.fmtTime(g.start) : '';
+    return `${truncate(g.fav)} ${Math.round(g.prob * 100)}% · ${truncate(g.away)} at ${truncate(g.home)}${time}`;
+  });
+  return { title, lines };
+}
+
+// List or arena at startup. No WebGL always means the list, with no offer; ?list=1 and prefers-reduced-motion
+// mean the list plus a "Show the arena anyway" button, and `forced` (that button) overrides them.
+export function startMode({ listParam = false, webgl = false, reducedMotion = false, forced = false } = {}) {
+  if (!webgl) return { mode: 'list', reason: 'no-webgl', offerArena: false };
+  if (!forced && listParam) return { mode: 'list', reason: 'param', offerArena: true };
+  if (!forced && reducedMotion) return { mode: 'list', reason: 'reduced-motion', offerArena: true };
+  return { mode: 'arena', reason: null, offerArena: false };
+}
+
+// Frame-rate watchdog: feed it each frame's duration in seconds; tick() returns true once, when the frame rate
+// has stayed under minFps for `seconds` in a row (measured over half-second windows). A gap longer than maxGap
+// (a hidden tab, a stall) resets it rather than counting as slow.
+export function fpsWatch({ minFps = 20, seconds = 3, windowS = 0.5, maxGap = 1 } = {}) {
+  let frames = 0, time = 0, slow = 0, tripped = false;
+  return {
+    tick(dt) {
+      if (tripped) return false;
+      if (!(dt > 0) || dt > maxGap) { frames = 0; time = 0; slow = 0; return false; }
+      frames += 1; time += dt;
+      if (time < windowS) return false;
+      slow = frames / time < minFps ? slow + time : 0;
+      frames = 0; time = 0;
+      if (slow >= seconds - 1e-9) { tripped = true; return true; }
+      return false;
+    },
+    get tripped() { return tripped; },
+  };
+}

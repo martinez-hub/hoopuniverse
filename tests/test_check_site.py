@@ -44,6 +44,16 @@ class CheckSiteTest(unittest.TestCase):
         (self.site / "d.html").write_text("<p>Built with EQUINE</p>", encoding="utf-8")
         self.assertTrue(any("model library name" in p for p in check_site.problems(self.site)))
 
+    def test_internal_folder_name_fails(self):
+        (self.site / "f.html").write_text("<p>see research/foo</p>", encoding="utf-8")
+        self.assertTrue(any("internal folder name" in p for p in check_site.problems(self.site)))
+        (self.site / "f.html").write_text("<p>see data_local/x</p>", encoding="utf-8")
+        self.assertTrue(any("internal folder name" in p for p in check_site.problems(self.site)))
+
+    def test_hyphenated_org_name_is_not_an_internal_folder(self):
+        (self.site / "g.html").write_text('<a href="https://github.com/google-research/timesfm">x</a>', encoding="utf-8")
+        self.assertEqual(check_site.problems(self.site), [])
+
     def test_missing_page_and_dead_project_link_fail(self):
         (self.site / "about/index.html").unlink()
         projects = [{"slug": "x", "title": "X", "blurb": "b", "href": "projects/x/", "status": "live", "added": "2026-12-18"}]

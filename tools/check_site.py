@@ -17,6 +17,7 @@ TEXT_EXT = {".html", ".js", ".css", ".json", ".md", ".txt", ".svg", ".csv"}
 FORBIDDEN = [
     (re.compile(r"/Volumes/|/Users/|file://"), "local file path"),
     (re.compile(r"local copy only|do not share|no-harm", re.IGNORECASE), "local-only note"),
+    (re.compile(r"data_local/|(?<![\w-])research/"), "internal folder name"),
     # Reader-visible spellings only: lowercase JSON keys such as equine_market are allowed.
     (re.compile(r"EQUINE|Equine|mit-ll-responsible-ai/equine"), "model library name"),
 ]

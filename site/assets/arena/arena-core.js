@@ -2,8 +2,8 @@
 // marked "HU edit"). Load after three-r170.js. The page must define a global R3X before init():
 // { LOGOS: false, logo(abbr) -> canvas or null (drawn at centre court), nickname(i) -> baseline wordmark }.
 // Added for the home page: init options `words` (the arena's printed text), `floorPaint` (draws on the floor
-// texture before the court lines) and `bannerKeep` (which made-up banners hang), and the hooks resize(w, h) and
-// setBoardCanvas(canvas).
+// texture before the court lines), `bannerKeep` (which made-up banners hang) and `boardHeight` (the centre-hung
+// scoreboard's height, default 70 ft), and the hooks resize(w, h) and setBoardCanvas(canvas).
 //
 // Arena: an original, procedural basketball arena. Hardwood court drawn from the rule-book
 // dimensions, hoops with deforming nets, shot clocks and stanchions, a two-tier seating bowl
@@ -67,7 +67,8 @@ const R3A = (() => {
   const LB = { hx: 64, hz: 38, rad: 18, rows: 16, dep: 2.8, rise: 1.35, y0: 3.0, yFloor: 0, lower: true };
   const UB = { hx: LB.hx + LB.rows * LB.dep - 4, hz: LB.hz + LB.rows * LB.dep - 4, rad: LB.rad + LB.rows * LB.dep - 4,
     rows: 14, dep: 2.6, rise: 1.9, y0: 35.6, yFloor: 29.5, lower: false };
-  const LAMP_Y = 90, ROOF_Y = 104, LAMP_ROWS = [18, 42], LAMP_PITCH = 10, LAMP_N = 9, BOARD_Y = 70;
+  const LAMP_Y = 90, ROOF_Y = 104, LAMP_ROWS = [18, 42], LAMP_PITCH = 10, LAMP_N = 9;
+  let BOARD_Y = 70;   // HU edit: centre-hung scoreboard height (screen centre, ft), from the boardHeight init option
   const CAMS = { main: [0, 31, 77.3] };          // the main broadcast position: a gondola on the upper-deck fascia, near side
 
   // ------------------------------------------------------------ floor texture
@@ -926,6 +927,7 @@ const R3A = (() => {
     const home = opts.home, away = opts.away;
     homeInfo = home; awayInfo = away;
     WORDS = Object.assign({}, WORDS0, opts.words || {});   // HU edit: words option
+    BOARD_Y = opts.boardHeight > 0 ? opts.boardHeight : 70;   // HU edit: boardHeight option (default: the original 70 ft)
     bannerKeep = opts.bannerKeep || null;   // HU edit: (side "far"|"near"|"left"|"right", k) -> hang that made-up banner? (default all 24)
     glCanvas = document.createElement("canvas"); glCanvas.width = opts.w; glCanvas.height = opts.h;
     renderer = new T3.WebGLRenderer({ canvas: glCanvas, antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });

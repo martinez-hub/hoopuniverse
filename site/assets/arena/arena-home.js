@@ -12,7 +12,7 @@ const HU = { orange: '#c2410c', ink: '#1b1712', cream: '#f2ece1', ball: '#e8590c
 const FONT = 'system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const TOUR_KEY = 'hu-tour-seen';
-const GLIDE_MS = 1200, IDLE_MS = 20000, LOAD_TIMEOUT_MS = 30000, WATCH_GRACE_MS = 2000, BOARD_GAMES = 8;
+const GLIDE_MS = 1200, IDLE_MS = 20000, LOAD_TIMEOUT_MS = 30000, WATCH_GRACE_MS = 2000, BOARD_GAMES = 7;
 // The arena's printed text in place of the game-preview words (arena-core's `words` option).
 const WORDS = {
   apron: 'HOOP UNIVERSE',
@@ -25,15 +25,20 @@ const WORDS = {
 // World units are feet (arena-core: X = court x - 47, Y up, Z = court y - 25; the scorer's table is on +Z).
 // Per spot: camera preset (pos, target, fov), glow sprite (glow, size), invisible pick box (pick: centre, size).
 // The overview is wide, so the court and the high spots (board, banners) share the frame; spots are framed tighter.
-const OVERVIEW = { pos: [0, 44, 74], target: [0, 26, 0], fov: 60 };
-const RAFTERS_Y = 71;   // centre of the champion banners (8 x 14 ft), low enough to share the overview with the court
+// The overview camera's eye (44 ft) is level with the scoreboard, hung at BOARD_Y (arena-core's boardHeight; the
+// game-preview arena hangs it at 70), so its screens, the whole court and the champion banners above it share the frame.
+const OVERVIEW = { pos: [0, 44, 74], target: [0, 25, 0], fov: 61, maxFov: 72 };   // maxFov: portrait cap
+const BOARD_Y = 46;     // screen centre: bottom of the board about 37 ft above the floor, top about 53 ft
+const RAFTERS_Y = 70;   // centre of the champion banners (8 x 14 ft): above the board's top edge as seen from the overview
+const WNBA_Y = 52;      // centre of the WNBA banner (12 x 18 ft) over the right end
 const SPOTS3D = {
-  jumbotron: { pos: [0, 62, 44], target: [0, 69, 0], fov: 38, glow: [0, 57, 0], size: 8, pick: [[0, 68, 0], [25, 19, 25]] },
-  floor: { pos: [-8, 58, 30], target: [-24, 0, 0], fov: 38, glow: [-24, 5, -27], size: 7, pick: [[-26, 1, 0], [40, 2, 50]] },
+  jumbotron: { pos: [0, 41, 50], target: [0, BOARD_Y - 2, 0], fov: 38, glow: [0, BOARD_Y - 14, 0], size: 8, pick: [[0, BOARD_Y - 1, 0], [25, 18, 25]] },
+  // floor: from over the left half, so the scoreboard stays out of frame
+  floor: { pos: [-30, 62, 33], target: [-30, 0, 5], fov: 38, glow: [-24, 5, -27], size: 7, pick: [[-26, 1, 0], [40, 2, 50]] },
   // rafters: seen from the side, because the jumbotron hangs on the straight line from the near side
-  rafters: { pos: [30, 50, 20], target: [0, RAFTERS_Y, -48], fov: 38, glow: [0, RAFTERS_Y - 9.5, -48], size: 8, pick: [[0, RAFTERS_Y, -48], [84, 16, 4]] },
+  rafters: { pos: [30, 50, 20], target: [0, RAFTERS_Y, -48], fov: 38, glow: [-30, RAFTERS_Y - 10, -48], size: 8, pick: [[0, RAFTERS_Y, -48], [84, 16, 4]] },
   'scorers-table': { pos: [0, 10, 6], target: [0, 5, 32], fov: 38, glow: [0, 9.5, 32], size: 6, pick: [[0, 4.5, 32.2], [14, 9, 4]] },
-  'wnba-banner': { pos: [6, 50, 8], target: [56, 63, 0], fov: 38, glow: [56, 51.5, 0], size: 7, pick: [[56, 63, 0], [3, 20, 14]] },
+  'wnba-banner': { pos: [20, 46, 14], target: [56, WNBA_Y, 0], fov: 38, glow: [56, WNBA_Y - 11.5, 0], size: 7, pick: [[56, WNBA_Y, 0], [3, 20, 14]] },
   'center-court': { pos: [0, 30, 36], target: [0, 0, 0], fov: 38, glow: [0, 3, 0], size: 7, pick: [[0, 1, 0], [13, 2, 13]] },
   tunnel: { pos: [-23, 16, -8], target: [-23, 6, -46], fov: 38, glow: [-23, 6, -46], size: 6, pick: [[-23, 5, -45], [10, 10, 6]] },
 };
@@ -215,26 +220,26 @@ function drawBoard(info, note, more) {
   g.fillStyle = HU.orange; g.fillRect(0, 0, W, 100);
   g.textBaseline = 'middle'; g.textAlign = 'left';
   g.fillStyle = '#fff'; fitFont(g, info.title, 800, 60, FONT, W * 0.6); g.fillText(info.title, 48, 52);
-  g.textAlign = 'right'; g.font = `700 26px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText('HOOP UNIVERSE PICKS', W - 48, 52);
+  g.textAlign = 'right'; g.font = `700 26px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText("FAVOURITE'S WIN CHANCE", W - 48, 52);
   g.textAlign = 'left';
-  if (info.lines.length) {
-    const step = Math.min(56, (H - 100 - 86) / info.lines.length);
+  if (info.lines.length) {   // large, so the lines read as text from the overview too
+    const step = Math.min(62, (H - 100 - 80) / info.lines.length);
     info.lines.forEach((ln, i) => {
       g.fillStyle = i % 2 ? '#d9dce2' : '#ffffff';
-      fitFont(g, ln, 600, Math.min(40, step * 0.72), MONO, W - 96);
-      g.fillText(ln, 48, 100 + step * (i + 0.62));
+      fitFont(g, ln, 700, Math.min(48, step * 0.8), MONO, W - 96);
+      g.fillText(ln, 48, 100 + step * (i + 0.6));
     });
   } else {
     g.textAlign = 'center'; g.fillStyle = '#ffb432';
     fitFont(g, note, 700, 44, FONT, W - 96); g.fillText(note, W / 2, H / 2);
   }
   g.fillStyle = '#9aa0a8'; g.textAlign = 'center'; g.font = `600 24px ${FONT}`;
-  g.fillText(`FAVOURITE'S WIN CHANCE${more ? ` · +${more} MORE ON THE PREDICTIONS PAGE` : ''} · FOR FUN, NOT BETTING ADVICE`, W / 2, H - 40, W - 60);
+  g.fillText(`TIMES ET${more ? ` · +${more} MORE ON THE PREDICTIONS PAGE` : ''} · FOR FUN, NOT BETTING ADVICE`, W / 2, H - 38, W - 60);
   A.boardTex.needsUpdate = true;
 }
 
 async function loadPicks() {
-  const fmtTime = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
+  const fmtTime = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });   // "TIMES ET" is in the footer
   try {
     const latest = await getJSON(new URL('latest.json', DATA_URL), 'default');
     const slate = nextSlate(latest, etDate(new Date()));
@@ -277,7 +282,7 @@ function build(projects, data, motion) {
     w: size.w * size.pr, h: size.h * size.pr,
     home: { color: HU.orange, abbr: 'HU' }, away: { color: HU.ink, abbr: 'HU' },
     words: WORDS, floorPaint: has('floor') ? heatPainter(data.floor, through.shots_through) : null,
-    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k),
+    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k), boardHeight: BOARD_Y,
   });
   R3A.updateNets(() => ({}));   // the nets are shaped only by updateNets: give them their rest shape once
   const camera = R3A.camera, scene = R3A.scene, canvas = R3A.canvas;
@@ -334,8 +339,8 @@ function build(projects, data, motion) {
     const sp = spots.find(s => s.spot === 'wnba-banner');
     const cv = bannerCanvas(384, 576, HU.cream, HU.orange, [['WNBA', 800, 120, HU.orange, 150], ['GAME', 800, 54, HU.ink, 270],
       ['PREDICTOR', 800, 54, HU.ink, 335], [sp.status === 'experimental' ? 'EXPERIMENTAL' : '', 700, 30, HU.orange, 425]]);
-    addFlat(cv, 12, 18, [56, 63, 0], -Math.PI / 2, 0.75);
-    addBox(0.15, 104 - 72, 0.15, [56, (104 + 72) / 2, 0]);
+    addFlat(cv, 12, 18, [56, WNBA_Y, 0], -Math.PI / 2, 0.75);
+    addBox(0.15, 104 - (WNBA_Y + 9), 0.15, [56, (104 + WNBA_Y + 9) / 2, 0]);
   }
   // the tunnel: a "Training room" sign over the far-side tunnel mouth
   if (has('tunnel')) {
@@ -368,17 +373,20 @@ function build(projects, data, motion) {
   // camera and controls. Zoom is off so the mouse wheel and vertical swipes still scroll the page down to the list;
   // a tap on a spot is the way in.
   const start = presetFor(null);
-  A.baseFov = OVERVIEW.fov;
+  A.view = OVERVIEW;
   camera.position.copy(start.pos);
   camera.fov = start.fov; camera.near = 1; camera.far = 700; camera.updateProjectionMatrix();
   const controls = new THREE_ADDONS.OrbitControls(camera, canvas);
   controls.target.copy(start.target);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, enableZoom: false, rotateSpeed: 0.55,
-    minDistance: 10, maxDistance: 105, minPolarAngle: 0.08 * Math.PI, maxPolarAngle: 0.47 * Math.PI, autoRotate: motion, autoRotateSpeed: 0.35 });
+    minDistance: 10, maxDistance: 105, minPolarAngle: 0.08 * Math.PI, maxPolarAngle: 0.47 * Math.PI, autoRotate: false });
   canvas.style.touchAction = 'pan-y pinch-zoom';   // OrbitControls sets "none"; sideways drags orbit, vertical ones scroll
   controls.update();
-  controls.addEventListener('start', () => { A.lastInput = performance.now(); controls.autoRotate = false; });
+  controls.addEventListener('start', () => { A.lastInput = performance.now(); A.idle = null; });
   A.controls = controls;
+  A.up = new T3.Vector3(0, 1, 0);
+  A.idle = null;
+  if (motion) startIdle(false);
   A.raycaster = new T3.Raycaster();
   wireScene();
   buildSpotList();
@@ -391,8 +399,11 @@ function viewSize(wrap) {
   return { w, h, pr };
 }
 
-// vertical field of view for a view's base fov: wider on narrow and portrait screens, so the width still fits
-function fovFor(aspect, base) { return aspect >= 1.3 ? base : Math.min(base * 1.4, base * Math.pow(1.3 / aspect, 0.5)); }
+// vertical field of view for a view (base fov, optional cap): wider on narrow and portrait screens, so the width still fits
+function fovFor(aspect, view) {
+  const base = view.fov, cap = view.maxFov || base * 1.4;
+  return aspect >= 1.3 ? base : Math.min(cap, base * Math.pow(1.3 / aspect, 0.5));
+}
 
 // ------------------------------------------------------------------ camera moves
 function bowlD(x, z) {   // signed distance (ft) outside the lower bowl's inner edge (64 x 38 ft half-sizes, 18 ft corners)
@@ -411,21 +422,21 @@ function presetFor(id) {
   const aspect = A.size.w / A.size.h;
   if (aspect < 1) pos.sub(target).multiplyScalar(1 + (1 - aspect) * 0.6).add(target);   // portrait: step back
   clampInside(pos);
-  const fov = fovFor(aspect, d.fov);
+  const fov = fovFor(aspect, d);
   if (aspect < 1 && id) {   // phones: the card covers the bottom third, so aim a little below the spot to lift it in the frame
     const dir = target.clone().sub(pos), right = new T3.Vector3().crossVectors(dir, new T3.Vector3(0, 1, 0)).normalize();
     dir.applyAxisAngle(right, -fov * 0.16 * Math.PI / 180);
     target.copy(pos).add(dir);
   }
-  return { pos, target, high: target.y > 30, base: d.fov, fov };
+  return { pos, target, high: target.y > 30, view: d, fov };
 }
 
 function glideTo(id, done) {
   const to = presetFor(id), c = A.controls;
-  c.enabled = false; c.autoRotate = false;
+  c.enabled = false; A.idle = null;
   c.maxPolarAngle = Math.PI * (to.high ? 0.64 : 0.47);
   c.maxDistance = Math.max(105, to.pos.distanceTo(to.target) + 5);
-  A.baseFov = to.base;
+  A.view = to.view;
   const finish = () => { A.glide = null; c.enabled = true; c.update(); if (done) done(); };
   const there = A.camera.position.distanceTo(to.pos) < 0.5 && c.target.distanceTo(to.target) < 0.5;
   if (!A.motion || there) {
@@ -593,18 +604,32 @@ function startLoop() {
 }
 function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
 
+// The idle motion: a slow sway round the overview (10 degrees each way, 48 s a cycle), not a full orbit, so the
+// court, the scoreboard and the banners stay framed. Any input stops it; 20 s without input brings it back.
+const SWAY_RAD = 10 * Math.PI / 180, SWAY_S = 48;
+function startIdle(keepClock) {
+  const p = presetFor(null);
+  A.idle = { offset: p.pos.clone().sub(p.target), target: p.target, t0: keepClock && A.idle ? A.idle.t0 : performance.now() };
+}
+function tickIdle(now) {
+  const a = SWAY_RAD * Math.sin(2 * Math.PI * ((now - A.idle.t0) / 1000) / SWAY_S);
+  A.camera.position.copy(A.idle.offset).applyAxisAngle(A.up, a).add(A.idle.target);
+  A.controls.target.copy(A.idle.target);
+}
+
 function loop(now) {
   raf = requestAnimationFrame(loop);
   const dt = last ? (now - last) / 1000 : 0;
   last = now;
   const c = A.controls;
   if (!tickGlide(now)) {
+    if (A.idle) tickIdle(now);
     c.update(dt);
     clampInside(A.camera.position);
   }
-  // idle: back to the overview and the slow orbit after 20 s without input (not while a card or the tour is up)
-  if (A.motion && !c.autoRotate && !A.glide && !A.card && A.tour < 0 && !A.focus && now - A.lastInput > IDLE_MS) {
-    glideTo(null, () => { c.autoRotate = true; });
+  // idle: back to the overview and the sway after 20 s without input (not while a card or the tour is up)
+  if (A.motion && !A.idle && !A.glide && !A.card && A.tour < 0 && !A.focus && now - A.lastInput > IDLE_MS) {
+    glideTo(null, () => startIdle(false));
   }
   const t = now / 1000;
   for (const gs of A.glows) {
@@ -645,7 +670,8 @@ function observeView(wrap) {
     if (s.w === A.size.w && s.h === A.size.h && s.pr === A.size.pr) return;
     A.size = s;
     R3A.resize(s.w * s.pr, s.h * s.pr);
-    A.camera.fov = fovFor(s.w / s.h, A.baseFov); A.camera.updateProjectionMatrix();
+    A.camera.fov = fovFor(s.w / s.h, A.view); A.camera.updateProjectionMatrix();
+    if (A.idle) startIdle(true);   // the overview depends on the aspect (portrait steps back)
     if (!raf && phase === 'ready' && wantArena) R3A.render();
   };
   if ('ResizeObserver' in window) new ResizeObserver(() => { if (!queued) { queued = true; requestAnimationFrame(apply); } }).observe(wrap);

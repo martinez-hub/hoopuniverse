@@ -4,7 +4,7 @@
 // from arena-data.json and projects.json, and body data-arena goes "loading" -> "ready" after the first frame.
 // Any error puts the list back (data-arena="list") with one console.warn. home.js renders the list either way.
 import { DATA_URL, etDate, nextSlate, validateProjects } from '../lib.js';
-import { SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap } from './spots.js';
+import { SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap, pressPoint } from './spots.js';
 
 const HERE = new URL('./', import.meta.url);        // assets/arena/
 const SITE = new URL('../../', import.meta.url);    // the site root, where projects.json lives
@@ -617,12 +617,12 @@ function wireScene() {
     return hit ? hit.object.userData.spot : null;
   };
   canvas.addEventListener('pointerdown', e => {
-    down = { x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType };
-    A.lastInput = down.t;
+    down = pressPoint(e);
+    A.lastInput = performance.now();
   });
   canvas.addEventListener('pointercancel', () => { down = null; });
   canvas.addEventListener('pointerup', e => {
-    const up = { x: e.clientX, y: e.clientY, t: performance.now() };
+    const up = pressPoint(e);
     const tap = isTap(down, up), moved = !!down && Math.hypot(up.x - down.x, up.y - down.y) > 8;
     down = null;
     if (!tap) { if (moved) A.dragged = true; return; }   // a drag (looking around: offer the way home) or a long press

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPOT_IDS, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap } from '../site/assets/arena/spots.js';
+import { SPOT_IDS, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap, pressPoint } from '../site/assets/arena/spots.js';
 
 const P = (slug, spot, extra = {}) => ({
   slug, title: `Title ${slug}`, blurb: `Blurb ${slug}.`, href: `projects/${slug}/`, status: 'live', added: '2026-12-18',
@@ -166,4 +166,18 @@ test('isTap: short, still presses are taps; drags and long presses are not', () 
   assert.equal(isTap(d(0, 0, 0, 'touch'), { x: 20, y: 0, t: 200 }), false);
   assert.equal(isTap(d(0, 0, 0), { x: 0, y: 0, t: 900 }), false);             // long press
   assert.equal(isTap(null, { x: 0, y: 0, t: 0 }), false);
+});
+
+test('pressPoint times a press by when it happened (the event\'s timeStamp), not when a busy page got to it', () => {
+  assert.deepEqual(pressPoint({ clientX: 10, clientY: 20, timeStamp: 1234.5, pointerType: 'touch' }, () => 5000),
+    { x: 10, y: 20, t: 1234.5, type: 'touch' });
+  // a 60 ms tap whose two ends the page handled 900 ms apart (its main thread was busy) is still a tap
+  const down = pressPoint({ clientX: 0, clientY: 0, timeStamp: 100, pointerType: 'touch' }, () => 105);
+  const up = pressPoint({ clientX: 0, clientY: 0, timeStamp: 160, pointerType: 'touch' }, () => 1005);
+  assert.equal(isTap(down, up), true);
+});
+
+test('pressPoint falls back to the clock when the event has no usable timeStamp', () => {
+  assert.equal(pressPoint({ clientX: 1, clientY: 2, pointerType: 'mouse' }, () => 42).t, 42);
+  assert.equal(pressPoint({ clientX: 1, clientY: 2, timeStamp: 0, pointerType: 'mouse' }, () => 42).t, 42);
 });

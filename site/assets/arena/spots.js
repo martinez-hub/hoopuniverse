@@ -94,6 +94,13 @@ export function pickSpot(points, x, y, minR = 28) {
   return best;
 }
 
+// One end of a press, {x, y, t, type}, for isTap. t is when it happened (the event's timeStamp), not when the
+// handler ran: on a busy main thread a 60 ms tap's two ends can be handled 900 ms apart, which is not a long press.
+export function pressPoint(e, now = () => performance.now()) {
+  const t = Number.isFinite(e.timeStamp) && e.timeStamp > 0 ? e.timeStamp : now();
+  return { x: e.clientX, y: e.clientY, t, type: e.pointerType };
+}
+
 // Was a press a tap rather than a drag or a long press? down {x, y, t, type} from pointerdown (type is the
 // pointerType), up {x, y, t} from pointerup. Fingers and pens wobble, so they get more slack than a mouse.
 export function isTap(down, up, { mouseSlop = 8, touchSlop = 16, maxMs = 700 } = {}) {

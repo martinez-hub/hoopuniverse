@@ -152,6 +152,6 @@ body[data-arena="ready"] .arena-loading{ display:none; }
     scrollbar-width:none; -webkit-overflow-scrolling:touch; }
   .arena-spots::-webkit-scrollbar{ display:none; }
   .arena-spots li{ flex:none; }
-  .arena-note{ top:.75rem; left:.75rem; right:.75rem; max-width:none; }
+  .arena-note{ top:3.4rem; left:.75rem; right:.75rem; max-width:none; }   /* below Whole arena and the tour chip, never over them */
 }
 @media (prefers-reduced-motion:reduce){ .arena-canvas{ transition:none; } }

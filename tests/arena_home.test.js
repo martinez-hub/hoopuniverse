@@ -31,7 +31,10 @@ function fakePage({ search = '', webgl = true, reducedMotion = false } = {}) {
   set('devicePixelRatio', 2);
   set('fetch', async () => { throw new Error('offline in this test'); });
   set('console', { ...console, warn: (...a) => logs.push(['warn', ...a]), error: (...a) => logs.push(['error', ...a]), log: (...a) => logs.push(['log', ...a]) });
-  const restore = () => { for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(g, k, d); else delete g[k]; } };
+  const restore = () => {
+    for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(g, k, d); else delete g[k]; }
+    delete g.__huArena;   // the ?debug=1 accessor, if a case put one there
+  };
   return { el, logs, body: g.document.body, restore };
 }
 
@@ -41,7 +44,8 @@ async function boot(opts) {
   try {
     await import(`../site/assets/arena/arena-home.js?case=${++n}`);
     for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));   // let a failed load settle
-    return { mode: page.body.dataset.arena, offer: !page.el('arena-offer').hidden, label: page.el('arena-offer-btn').textContent, logs: page.logs };
+    return { mode: page.body.dataset.arena, offer: !page.el('arena-offer').hidden, label: page.el('arena-offer-btn').textContent, logs: page.logs,
+      exposed: '__huArena' in globalThis, debug: globalThis.__huArena };
   } finally {
     page.restore();
   }
@@ -60,6 +64,25 @@ test('prefers-reduced-motion gives the list with the offer, silently', async () 
 test('no WebGL gives the list without the offer, silently', async () => {
   const r = await boot({ webgl: false, search: '?list=1' });
   assert.deepEqual([r.mode, r.offer, r.logs], ['list', false, []]);
+});
+
+test('without ?debug=1 the click-check accessor is not exposed', async () => {
+  for (const search of ['', '?list=1', '?debug=0', '?debug=true', '?spot=floor', '?tour=1']) {
+    const r = await boot({ search });
+    assert.equal(r.exposed, false, `window.__huArena with ${JSON.stringify(search)}`);
+  }
+});
+
+test('?debug=1 exposes a frozen read-only accessor and changes nothing else', async () => {
+  const plain = await boot({ search: '?list=1' });
+  const r = await boot({ search: '?list=1&debug=1' });
+  assert.equal(r.exposed, true);
+  assert.ok(Object.isFrozen(r.debug));
+  assert.deepEqual(Object.keys(r.debug).sort(), ['glows', 'state']);
+  assert.deepEqual([r.debug.glows(), r.debug.state()], [[], null]);   // no arena built (list mode): nothing to report
+  assert.deepEqual([r.mode, r.offer, r.label, r.logs], [plain.mode, plain.offer, plain.label, plain.logs]);
+  const failed = await boot({ search: '?debug=1' });   // the load-error path behaves as without the flag
+  assert.deepEqual([failed.mode, failed.offer, failed.logs.length], ['list', false, 1]);
 });
 
 test('a load error falls back to the list with exactly one console.warn', async () => {

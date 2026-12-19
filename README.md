@@ -12,6 +12,11 @@ Picks come from the nbaPredicts pipeline's public JSON at runtime.
     python3 -m unittest discover -s tests -p 'test_*.py'
     python3 tools/check_site.py site
 
+For any arena or navigation change, also run the click-through check and share its recordings with the reviewer.
+It needs Chrome, so it does not run in CI:
+
+    node tools/click_check.mjs --record tmp/clicks
+
 ## Adding a project
 
 See `ADDING_A_PROJECT.md`.

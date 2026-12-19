@@ -766,6 +766,18 @@ function wireChrome() {
   if (offer) offer.addEventListener('click', () => { startArena(); scrollTo(0, 0); });   // the arena reappears above
 }
 
+// ------------------------------------------------------------------ ?debug=1: a read-only view for tools/click_check.mjs
+// window.__huArena.glows(): where each glow is drawn (glowPoints(), client px); .state(): which view is up. The click
+// check aims real mouse clicks and taps with these; they only read, never act. Decided once at load, because a spot's
+// history entry (?spot=<id>) drops debug=1 from the URL. Without debug=1 nothing is exposed.
+if (new URLSearchParams(location.search).get('debug') === '1') {
+  const viewName = () => (A.view === OVERVIEW ? 'overview' : Object.keys(SPOTS3D).find(k => SPOTS3D[k] === A.view) || null);
+  globalThis.__huArena = Object.freeze({
+    glows: () => (A ? glowPoints() : []),
+    state: () => (A ? { view: viewName(), card: A.card, away: !!A.away, tour: A.tour, glide: !!A.glide } : null),
+  });
+}
+
 wireChrome();
 const decision = startMode({ listParam: new URLSearchParams(location.search).get('list') === '1', webgl, reducedMotion: reduceMotion.matches });
 if (decision.mode === 'list') showList(decision.offerArena);

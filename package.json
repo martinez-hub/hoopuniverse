@@ -2,5 +2,8 @@
   "name": "hoopuniverse",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test tests/*.test.js" }
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "click-check": "node tools/click_check.mjs"
+  }
 }

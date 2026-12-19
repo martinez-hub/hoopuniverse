@@ -2,3 +2,6 @@
 tmp/
 __pycache__/
 node_modules/
+# Game Previews are fetched at deploy time (tools/fetch_previews.py); only site/previews/index.html is tracked
+site/previews/*/
+site/previews/manifest.json

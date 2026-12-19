@@ -12,11 +12,21 @@ Serves site/ under /hoopuniverse/ on 127.0.0.1, so absolute 404 paths resolve. F
   - scans Chrome's stderr log for console errors and failed loads (IGNORED lists the only lines let through).
 Pages fetch live picks from martinez-hub.github.io, so a network connection is needed.
 One Chrome at a time; each run is killed with its process group after TIMEOUT_S.
-Exit 0 only if every page passes. Usage: python tools/render_check.py [shot name ...]   (default: every page)
+Game Previews: /previews/ is served with no manifest (the "unavailable" state, whatever is on disk), and with
+--previews STAGE (the Mac publisher's stage folder: manifest.json plus <date>/<id>/) two more checks run on a second
+local server that overlays one staged game: previews_fixture (the index with a one-game fixture manifest; 1280 and
+390) and preview_page (the staged page, ?style=3d, through a same-origin probe frame at 1280 and 390: 0 console
+errors, both banners, the site bar and the image credits in the DOM, tracks movement loaded, no horizontal overflow,
+and no request outside the local server; the frame's resource list and the server's request log are printed; the
+1280 screenshot is 1400 px tall, so it shows the frame's bottom strip and the stage caption). Nothing is written
+to site/. Without --previews those two are reported as SKIP.
+Exit 0 only if every page passes. Usage:
+  python tools/render_check.py [--previews STAGE [--preview-game DATE/ID]] [--shots DIR] [shot name ...]
 """
 from __future__ import annotations
 
 import functools
+import html as htmllib
 import http.server
 import json
 import os
@@ -29,6 +39,8 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+import fetch_previews
 
 ROOT = Path(__file__).resolve().parent.parent
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -49,6 +61,7 @@ FIXED = {  # url path under /hoopuniverse/ -> shot name
     "nope/": "404",
 }
 FIXED_MARKERS = {"predictions": 'class="game', "about": "Not affiliated", "404": "Air ball."}
+PREVIEWS_UNAVAILABLE = "Game Previews are unavailable for now."   # /previews/ with no manifest (site/assets/previews.js)
 ARENA_EXPECT = {"home": "ready", "home_list": "list", "home_spot": "ready", "home_tour": "ready"}   # body data-arena
 ARENA_VIEWS = {"home", "home_spot", "home_tour"}   # viewport-sized windows and a phone-sized 390 frame
 ONLY_1280 = {"home_tour"}
@@ -69,12 +82,30 @@ FRAME_HTML = (
     'document.getElementById("o").textContent="SW="+d.scrollWidth+" CW="+d.clientWidth+" ARENA="+(w.body.getAttribute("data-arena")||"none");'
     '},%(delay)d)</script>'
 )
+# Same-origin probe for a page that is checked from inside: /__probe__/<w>/<h>/<delay ms>/<path> frames it at w x h
+# and, after the delay, prints PROBE=<json> of what is in its DOM and every resource it loaded.
+PROBE_HTML = (
+    '<!doctype html><body style="margin:0;background:#888"><iframe id=f src="/hoopuniverse/%(src)s" '
+    'style="width:%(w)dpx;height:%(h)dpx;border:0;background:#fff"></iframe><pre id=o style="margin:0;background:#fff;white-space:pre-wrap"></pre>'
+    '<script>setTimeout(function(){var o={};try{var f=document.getElementById("f"),w=f.contentWindow,d=f.contentDocument,'
+    'q=function(s){var e=d.querySelector(s);return e?e.textContent.replace(/\\s+/g," ").trim():null;};'
+    'o.sw=d.documentElement.scrollWidth;o.cw=d.documentElement.clientWidth;o.title=d.title;o.h1=q("h1");'
+    'o.stagecap=q(".stagecap");o.banner=q("#banner");o.bar=q("#hu-sitebar");'
+    'var a=d.querySelector("#hu-sitebar a");o.barHref=a?a.getAttribute("href"):null;'
+    'o.tracks=Object.keys(w.M2TRACKS||{});var m=d.getElementById("motion3d");o.motion=m?m.value:null;'
+    'o.res=w.performance.getEntriesByType("resource").map(function(e){return e.name;});'
+    'o.credits=Array.prototype.map.call(d.querySelectorAll("#credits li"),function(l){return l.textContent;});'
+    '}catch(e){o.error=String(e);}document.getElementById("o").textContent="PROBE="+JSON.stringify(o);},%(delay)d)</script>'
+)
 WIDTHS = (1280, 390)
 TIMEOUT_S = 60
 ARENA_TIMEOUT_S = 240
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    overlay: dict | None = None   # Game Previews fixture: {"manifest": bytes, "game": "<date>/<id>", "dir": Path}
+    seen: list[str] = []          # request paths, for the preview page's network list
+
     def log_message(self, *args):  # keep output small
         pass
 
@@ -90,6 +121,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().send_error(code, message, explain)
 
     def do_GET(self):
+        type(self).seen.append(self.path)
+        if self.path.startswith("/__probe__/"):   # /__probe__/<w>/<h>/<delay>/<path>
+            w, h, delay, src = self.path[len("/__probe__/"):].split("/", 3)
+            return self.send_bytes((PROBE_HTML % {"src": src, "w": int(w), "h": int(h), "delay": int(delay)}).encode(), "text/html; charset=utf-8")
+        if self.overlay and self.path.split("?", 1)[0] == "/hoopuniverse/previews/manifest.json":
+            return self.send_bytes(self.overlay["manifest"], "application/json")
         for prefix, (height, delay) in FRAMES.items():
             if self.path.startswith(prefix):  # same-origin 390 px wrapper, built in memory (never written to site/)
                 body = (FRAME_HTML % {"src": self.path[len(prefix):], "h": height, "delay": delay}).encode()
@@ -101,10 +138,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return
         super().do_GET()
 
+    def send_bytes(self, body: bytes, ctype: str):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def translate_path(self, path):
         path = path.split("?", 1)[0]
         if path.startswith("/hoopuniverse/"):
             path = path[len("/hoopuniverse"):]
+        if path.startswith("/previews/") and path not in ("/previews/", "/previews/index.html"):
+            # fetched previews are never read from site/: only the fixture overlay serves them (else 404)
+            rest = path[len("/previews/"):]
+            game = self.overlay["game"] + "/" if self.overlay else None
+            if game and rest.startswith(game) and re.fullmatch(r"(?:[A-Za-z0-9][A-Za-z0-9._-]*)?", rest[len(game):]):
+                return str(self.overlay["dir"] / (rest[len(game):] or ""))
+            return str(ROOT / "tmp" / "__no_such_file__")
         return str(ROOT / "site") + path
 
 
@@ -169,6 +220,10 @@ def marker_check(name: str, path: str, dom: str) -> tuple[bool, str]:
             if not (m and all(any(c == w or c.startswith(w + " (") for c in cells) for w in want)):
                 bad.append(key)
         return ok_flag and not bad, f"data-ok={'1' if ok_flag else '0'} spot_rows={len(ELO_ROWS) - len(bad)}/{len(ELO_ROWS)}"
+    if name == "previews":   # no manifest is served: the page must say so
+        h1 = h1_text(path)
+        ok = h1 == "Game Previews" and h1 in dom and PREVIEWS_UNAVAILABLE in dom
+        return ok, f"h1={'yes' if h1 in dom else 'NO'} unavailable={'yes' if PREVIEWS_UNAVAILABLE in dom else 'NO'}"
     if name == "shots":
         hx = len(re.findall(r'class="hx"', dom))
         thru = re.search(r"Data through (\d{4}-\d{2}-\d{2})", dom)
@@ -201,11 +256,126 @@ def console_errors(name: str, text: str) -> list[str]:
     return [ln for ln in errors if not any(rx.search(ln) for rx, _ in IGNORED)]
 
 
+def chrome_base(width_flag: str, budget_ms: int) -> tuple[list[str], Path]:
+    profile = Path(tempfile.mkdtemp(prefix="hu_chrome_", dir=ROOT / "tmp"))
+    return [CHROME, "--headless=new", *GL_FLAGS, "--no-first-run", "--no-default-browser-check",
+            f"--user-data-dir={profile}", "--disable-extensions", "--disable-sync",
+            "--enable-logging=stderr", "--v=0", f"--virtual-time-budget={budget_ms}", width_flag], profile
+
+
+def fixture_overlay(stage: Path, game: str | None) -> dict:
+    """One staged game and a fixture manifest listing only it (display keys only, as fetch_previews.py writes it)."""
+    man = json.loads((stage / "manifest.json").read_text(encoding="utf-8"))
+    for g in man.get("games") or []:
+        key = f"{g.get('date')}/{g.get('id')}" if isinstance(g, dict) else ""
+        if fetch_previews.entry_problem(g) is None and (game in (None, key)) and (stage / key / "index.html").is_file():
+            fixture = {"schema": 1, "generated": man.get("generated", ""), "games": [{k: g[k] for k in fetch_previews.OUT_KEYS}]}
+            return {"manifest": json.dumps(fixture).encode(), "game": key, "dir": stage / key}
+    raise ValueError(f"no staged game {game or ''} with a valid manifest entry in the --previews folder")
+
+
+def preview_checks(shots: Path, stage: Path, game: str | None, wanted) -> int:
+    """previews_fixture and preview_page, on a second local server overlaying one staged game. Returns failures."""
+    try:
+        overlay = fixture_overlay(stage, game)
+    except (OSError, ValueError) as err:
+        print(f"FAIL previews_fixture: {err}")
+        return 1
+    handler = type("FixtureHandler", (Handler,), {"overlay": overlay, "seen": []})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    origin = f"http://127.0.0.1:{port}/"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    page = f"previews/{overlay['game']}/?style=3d"
+    failures = 0
+    try:
+        for width in WIDTHS:   # the index with the one-game fixture manifest
+            if not wanted("previews_fixture", width):
+                continue
+            t0 = time.monotonic()
+            url = f"{origin}hoopuniverse/previews/" if width >= 1000 else f"{origin}__frame__/previews/"
+            base, profile = chrome_base(f"--window-size={width},2200" if width >= 1000 else "--window-size=420,2300", 10000)
+            code1, dom = run_chrome(base + ["--dump-dom", url], TIMEOUT_S)
+            code2, log2 = run_chrome(base + [f"--screenshot={shots / f'previews_fixture_{width}.png'}", url], TIMEOUT_S)
+            shutil.rmtree(profile, ignore_errors=True)
+            errors = console_errors("previews_fixture", dom + log2)
+            if width >= 1000:
+                cards = dom.count('class="card pv-card"')
+                link = f'href="{overlay["game"]}/?style=3d"' in dom
+                ok = "Game Previews</h1>" in dom and cards == 1 and link and PREVIEWS_UNAVAILABLE not in dom
+                note = f"h1={'yes' if 'Game Previews</h1>' in dom else 'NO'} cards={cards} link={'yes' if link else 'NO'}"
+            else:
+                m = re.search(r"SW=(\d+) CW=(\d+)", dom)
+                ok = bool(m) and int(m.group(1)) <= int(m.group(2))
+                note = f"scrollWidth={m.group(1)} clientWidth={m.group(2)}" if m else "scrollWidth=NONE"
+            ok = ok and code1 == code2 == 0 and not errors
+            failures += not ok
+            print(f"{'PASS' if ok else 'FAIL'} previews_fixture {width}px {note} console_errors={len(errors)} ({time.monotonic() - t0:.0f} s)")
+            for ln in errors[:3]:
+                print("   ", ln[:200])
+        for width, (fw, fh) in ((1280, (1280, 900)), (390, (390, 844))):   # the staged preview page itself
+            if not wanted("preview_page", width):
+                continue
+            t0 = time.monotonic()
+            handler.seen.clear()
+            probe = f"{origin}__probe__/{fw}/{fh}/15000/{page}"
+            base, profile = chrome_base(f"--window-size={fw + 30},{fh + 60}", 20000)
+            code1, dom = run_chrome(base + ["--dump-dom", probe], ARENA_TIMEOUT_S)
+            shot_url = f"{origin}hoopuniverse/{page}" if width >= 1000 else probe   # 390: the shot is through the 390 frame
+            # 1280: tall enough to show the frame's bottom strip, the stage caption and the controls
+            shot_base, profile2 = chrome_base(f"--window-size={fw},1400" if width >= 1000 else f"--window-size={fw + 30},{fh + 60}", 20000)
+            code2, log2 = run_chrome(shot_base + [f"--screenshot={shots / f'preview_page_{width}.png'}", shot_url], ARENA_TIMEOUT_S)
+            shutil.rmtree(profile, ignore_errors=True)
+            shutil.rmtree(profile2, ignore_errors=True)
+            errors = console_errors("preview_page", dom + log2)
+            m = re.search(r"PROBE=(\{.*?\})</pre>", dom, re.S)
+            info = json.loads(htmllib.unescape(m.group(1))) if m else {}
+            res = info.get("res") or []
+            outside = [r for r in res if not r.startswith(origin) and not r.startswith(("data:", "blob:"))]
+            checks = {
+                "probe": bool(info) and "error" not in info,
+                "banners": "SIMULATION, NOT A REAL GAME" in (info.get("stagecap") or "") and "illustrative" in (info.get("stagecap") or "")
+                           and "illustrative" in (info.get("banner") or ""),
+                "site_bar": "Game Previews \u00b7 Hoop Universe" in (info.get("bar") or "") and info.get("barHref") == "../../",
+                "tracks": bool(info.get("tracks")) and info.get("motion") == "tracks",
+                "no_overflow": isinstance(info.get("sw"), int) and info["sw"] <= info.get("cw", -1),
+                "local_only": not outside,
+                "credits": bool(info.get("credits")),   # 3D view: the image credits card lists what is shown
+            }
+            ok = all(checks.values()) and code1 == code2 == 0 and not errors
+            failures += not ok
+            print(f"{'PASS' if ok else 'FAIL'} preview_page {width}px " + " ".join(f"{k}={'yes' if v else 'NO'}" for k, v in checks.items())
+                  + f" scrollWidth={info.get('sw')} clientWidth={info.get('cw')} console_errors={len(errors)}"
+                  + ("" if code1 == code2 == 0 else f" exit={code1},{code2}") + f" ({time.monotonic() - t0:.0f} s)")
+            print(f"    network (frame resources): {res}")
+            print(f"    network (local server requests): {sorted(set(handler.seen))}")
+            print(f"    image credits shown: {info.get('credits')}")
+            for ln in errors[:3]:
+                print("   ", ln[:200])
+    finally:
+        server.shutdown()
+    return failures
+
+
 def main(argv: list[str]) -> int:
-    only = set(argv[1:])   # shot names, or name@width for one width
-    wanted = lambda name, width: not only or name in only or f"{name}@{width}" in only
+    args, only = argv[1:], set()
+    stage = game = None
     shots = ROOT / "tmp/shots"
+    while args:
+        a = args.pop(0)
+        if a in ("--previews", "--preview-game", "--shots") and args:
+            v = args.pop(0)
+            if a == "--previews":
+                stage = Path(v)
+            elif a == "--preview-game":
+                game = v
+            else:
+                shots = Path(v)
+        else:
+            only.add(a)   # shot names, or name@width for one width
+    wanted = lambda name, width: not only or name in only or f"{name}@{width}" in only
     shots.mkdir(parents=True, exist_ok=True)
+    (ROOT / "tmp").mkdir(exist_ok=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler))
     port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -223,10 +393,7 @@ def main(argv: list[str]) -> int:
                 else:  # real 390 px: a 390-wide same-origin iframe inside a wrapper page (phone-height for the arena)
                     url = f"http://127.0.0.1:{port}{'/__phone__/' if arena else '/__frame__/'}{path}"
                     win = f"--window-size=420,{900 if arena else 2300}"
-                profile = Path(tempfile.mkdtemp(prefix="hu_chrome_", dir=ROOT / "tmp"))
-                base = [CHROME, "--headless=new", *GL_FLAGS, "--no-first-run", "--no-default-browser-check",
-                        f"--user-data-dir={profile}", "--disable-extensions", "--disable-sync",
-                        "--enable-logging=stderr", "--v=0", f"--virtual-time-budget={20000 if home else 10000}", win]
+                base, profile = chrome_base(win, 20000 if home else 10000)
                 limit = ARENA_TIMEOUT_S if home else TIMEOUT_S
                 code1, dom = run_chrome(base + ["--dump-dom", url], limit)
                 code2, log2 = run_chrome(base + [f"--screenshot={shots / f'{name}_{width}.png'}", url], limit)
@@ -248,6 +415,12 @@ def main(argv: list[str]) -> int:
                     print("   ", ln[:200])
     finally:
         server.shutdown()
+    if stage is None:
+        for name in ("previews_fixture", "preview_page"):
+            if any(wanted(name, w) for w in WIDTHS):
+                print(f"SKIP {name}: no --previews stage folder given")
+    else:
+        failures += preview_checks(shots, stage, game, wanted)
     print("render_check:", "ok" if not failures else f"{failures} failures", f"(screenshots in {shots})")
     return 1 if failures else 0
 

@@ -9,6 +9,15 @@
     "arena": {"spot": "jumbotron"}
   },
   {
+    "slug": "previews",
+    "title": "Game Previews",
+    "blurb": "Each game played out by our simulation before tip-off, in 3D. Simulations, not real games.",
+    "href": "previews/",
+    "status": "live",
+    "added": "2026-12-19",
+    "arena": {"spot": "center-court"}
+  },
+  {
     "slug": "shots",
     "title": "Shot chart explorer",
     "blurb": "Where NBA shots come from and how well they go in, for the league, any team or any player since 1996-97.",

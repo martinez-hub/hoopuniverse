@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Previews · Hoop Universe</title>
+<meta name="description" content="Simulated pre-game previews of NBA games: each game is played out by our simulation before tip-off, in 3D. Simulations, not real games.">
+<meta property="og:title" content="Game Previews · Hoop Universe">
+<meta property="og:description" content="Each NBA game played out by our simulation before tip-off. Simulations, not real games.">
+<meta property="og:type" content="website">
+<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/hu.css">
+<style>
+  .pv-day{ margin-bottom:2.5rem; }
+  .pv-day .section-title{ font-size:1.2rem; }
+  .pv-tip{ font-family:var(--font-mono); font-size:.8rem; color:var(--faint); font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="../"><img src="../assets/favicon.svg" alt="">Hoop Universe</a>
+    <button class="nav-burger" id="navBurger" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
+    <ul class="nav-menu" id="navMenu">
+      <li><a href="../">Home</a></li>
+      <li><a href="../predictions/">Predictions</a></li>
+      <li><a href="./" class="active">Game Previews</a></li>
+      <li><a href="../about/">About</a></li>
+      <li><button class="toggle" id="themeToggle" aria-label="Toggle theme">Dark</button></li>
+    </ul>
+  </div>
+</nav>
+
+<main class="wrap">
+  <p class="kicker">Simulated, not real</p>
+  <h1 class="page-title">Game Previews</h1>
+  <p class="lead">Simulated pre-game previews: each game is played out by our simulation before tip-off. Simulations, not real games; positions illustrative.</p>
+  <div id="previews" aria-live="polite" aria-busy="true"><p class="empty">Loading the previews.</p></div>
+</main>
+
+<footer>
+  <div class="footer-inner"><span>Hoop Universe</span><span>Not affiliated with the NBA or its teams</span><span>Simulations, not real games</span><a href="../about/">About and credits</a></div>
+</footer>
+<script src="../assets/hu.js"></script>
+<script type="module" src="../assets/previews.js"></script>
+</body>
+</html>

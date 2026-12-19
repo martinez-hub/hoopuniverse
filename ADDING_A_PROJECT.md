@@ -13,3 +13,5 @@
    - `python3 tools/check_site.py site`
    - `python3 tools/render_check.py`: the page's marker at 1280 px, 0 console errors, no horizontal overflow at 390 px (checked in a real 390 px iframe, scrollWidth <= clientWidth), and the screenshots in `tmp/shots` look right. Add the page's marker to `render_check.py`.
 7. **Ship.** Open a branch and a PR; it goes live when merged to `main`.
+
+**Game Previews are different:** they are never imported or committed. The Mac publisher uploads one tarball per game and `manifest.json` to the `previews-live` release; the deploy's build job runs `tools/fetch_previews.py`, which checks each tarball (size, sha256, flat member names, the `check_site.py` rules) and unpacks it into `site/previews/<date>/<id>/`. Only `site/previews/index.html` and `site/assets/previews.js` are in git; the fetched folders and `site/previews/manifest.json` are git-ignored. `python3 tools/render_check.py --previews <stage folder>` checks the index and one staged preview locally.

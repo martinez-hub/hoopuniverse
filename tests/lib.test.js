@@ -77,10 +77,10 @@ test('validateProjects: no two projects may share an arena spot', () => {
   assert.deepEqual(errs, ['project 2: arena spot jumbotron is already used by project 0']);
 });
 
-test('the real projects.json places five projects in the arena', () => {
+test('the real projects.json places six projects in the arena', () => {
   const list = JSON.parse(readFileSync(new URL('../site/projects.json', import.meta.url), 'utf8'));
   const placed = Object.fromEntries(list.filter(p => p.arena).map(p => [p.slug, p.arena.spot]));
-  assert.deepEqual(placed, { predictions: 'jumbotron', shots: 'floor', elo: 'rafters', draft: 'scorers-table', wnba: 'wnba-banner' });
+  assert.deepEqual(placed, { predictions: 'jumbotron', previews: 'center-court', shots: 'floor', elo: 'rafters', draft: 'scorers-table', wnba: 'wnba-banner' });
 });
 
 test('projectCardHTML escapes text and marks experimental projects', () => {

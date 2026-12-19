@@ -16,7 +16,8 @@ Game Previews: /previews/ is served with no manifest (the "unavailable" state, w
 --previews STAGE (the Mac publisher's stage folder: manifest.json plus <date>/<id>/) two more checks run on a second
 local server that overlays one staged game: previews_fixture (the index with a one-game fixture manifest; 1280 and
 390) and preview_page (the staged page, ?style=3d, through a same-origin probe frame at 1280 and 390: 0 console
-errors, both banners, the site bar and the image credits in the DOM, tracks movement loaded, no horizontal overflow,
+errors, both banners, the site bar and the image credits in the DOM, the setup lines in a closed <details>, the 3D
+frame's top above the fold (900 px tall at 1280, 844 at 390), tracks movement loaded, no horizontal overflow,
 and no request outside the local server; the frame's resource list and the server's request log are printed; the
 1280 screenshot is 1400 px tall, so it shows the frame's bottom strip and the stage caption). Nothing is written
 to site/. Without --previews those two are reported as SKIP.
@@ -95,6 +96,8 @@ PROBE_HTML = (
     'o.tracks=Object.keys(w.M2TRACKS||{});var m=d.getElementById("motion3d");o.motion=m?m.value:null;'
     'o.res=w.performance.getEntriesByType("resource").map(function(e){return e.name;});'
     'o.credits=Array.prototype.map.call(d.querySelectorAll("#credits li"),function(l){return l.textContent;});'
+    'var s=d.getElementById("hu-setup");o.setup=s?(s.open?"open":"closed"):null;'
+    'var c=d.getElementById("court");o.courtTop=c?Math.round(c.getBoundingClientRect().top):null;'
     '}catch(e){o.error=String(e);}document.getElementById("o").textContent="PROBE="+JSON.stringify(o);},%(delay)d)</script>'
 )
 WIDTHS = (1280, 390)
@@ -341,11 +344,14 @@ def preview_checks(shots: Path, stage: Path, game: str | None, wanted) -> int:
                 "no_overflow": isinstance(info.get("sw"), int) and info["sw"] <= info.get("cw", -1),
                 "local_only": not outside,
                 "credits": bool(info.get("credits")),   # 3D view: the image credits card lists what is shown
+                "setup_folded": info.get("setup") == "closed",   # the technical setup lines sit in a closed <details>
+                "frame_above_fold": isinstance(info.get("courtTop"), int) and info["courtTop"] < fh,   # the 3D frame starts on screen
             }
             ok = all(checks.values()) and code1 == code2 == 0 and not errors
             failures += not ok
             print(f"{'PASS' if ok else 'FAIL'} preview_page {width}px " + " ".join(f"{k}={'yes' if v else 'NO'}" for k, v in checks.items())
-                  + f" scrollWidth={info.get('sw')} clientWidth={info.get('cw')} console_errors={len(errors)}"
+                  + f" scrollWidth={info.get('sw')} clientWidth={info.get('cw')} frame_top={info.get('courtTop')}px of {fh}"
+                  + f" console_errors={len(errors)}"
                   + ("" if code1 == code2 == 0 else f" exit={code1},{code2}") + f" ({time.monotonic() - t0:.0f} s)")
             print(f"    network (frame resources): {res}")
             print(f"    network (local server requests): {sorted(set(handler.seen))}")

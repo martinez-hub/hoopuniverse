@@ -111,10 +111,18 @@ body[data-arena="ready"] .arena-canvas{ opacity:1; }
 body[data-arena="ready"] .arena-loading{ display:none; }
 .arena-tour-chip{ position:absolute; top:1rem; left:1rem; z-index:3; font:600 .85rem var(--font-body); color:#1b1712; background:#f2ece1;
   border:0; border-radius:999px; padding:.45rem .95rem; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.35); }
-.arena-spots{ position:absolute; left:0; right:0; bottom:1rem; z-index:3; list-style:none; margin:0; padding:0; text-align:center; pointer-events:none; }
-.arena-spot-btn{ position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.arena-spot-btn:focus{ position:static; width:auto; height:auto; margin:0; overflow:visible; clip-path:none; pointer-events:auto;
-  padding:.45rem 1rem; font:600 .9rem var(--font-body); color:#1b1712; background:#f2ece1; border-radius:999px; }
+.arena-home-btn{ position:absolute; top:1rem; left:1rem; z-index:3; font:600 .85rem var(--font-body); color:#1b1712; background:#f2ece1;
+  border:0; border-radius:999px; padding:.45rem .95rem; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.35); }
+.arena-home-btn:hover, .arena-home-btn:focus-visible{ background:#fff; }
+.arena-wrap:focus{ outline:none; }
+/* one chip per project along the bottom: the plain way to pick a spot (also the keyboard's Tab order) */
+.arena-spots{ position:absolute; left:0; right:0; bottom:1rem; z-index:3; list-style:none; margin:0; padding:0 1rem; display:flex;
+  flex-wrap:wrap; justify-content:center; gap:.5rem; pointer-events:none; }
+.arena-spots li{ pointer-events:auto; }
+.arena-wrap[data-card="1"] .arena-spots{ display:none; }
+.arena-spot-btn{ font:600 .85rem var(--font-body); color:#f2ece1; background:rgba(18,17,16,.74); border:1px solid rgba(242,236,225,.38);
+  border-radius:999px; padding:.42rem .9rem; cursor:pointer; white-space:nowrap; -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); }
+.arena-spot-btn:hover, .arena-spot-btn:focus-visible{ color:#fff; border-color:#fb923c; background:rgba(18,17,16,.9); }
 .arena-card{ position:absolute; left:1rem; bottom:1rem; z-index:4; width:min(360px, calc(100% - 2rem)); padding:1.1rem 1.2rem 1.2rem;
   background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 10px 40px rgba(0,0,0,.45); }
 .arena-card-kicker{ font-family:var(--font-mono); font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; color:var(--accent); margin:0 2rem .35rem 0; }
@@ -139,7 +147,11 @@ body[data-arena="ready"] .arena-loading{ display:none; }
 @media (max-width:760px){
   .arena-btn{ margin-right:.75rem; }
   .arena-card{ left:.75rem; right:.75rem; bottom:.75rem; width:auto; }
-  .arena-tour-chip{ top:.75rem; left:.75rem; }
+  .arena-tour-chip, .arena-home-btn{ top:.75rem; left:.75rem; }
+  .arena-spots{ bottom:.75rem; flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; padding:0 .75rem; pointer-events:auto;
+    scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  .arena-spots::-webkit-scrollbar{ display:none; }
+  .arena-spots li{ flex:none; }
   .arena-note{ top:.75rem; left:.75rem; right:.75rem; max-width:none; }
 }
 @media (prefers-reduced-motion:reduce){ .arena-canvas{ transition:none; } }

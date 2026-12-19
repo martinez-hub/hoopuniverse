@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPOT_IDS, spotsFrom, tourStops, boardLines, startMode, fpsWatch } from '../site/assets/arena/spots.js';
+import { SPOT_IDS, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap } from '../site/assets/arena/spots.js';
 
 const P = (slug, spot, extra = {}) => ({
   slug, title: `Title ${slug}`, blurb: `Blurb ${slug}.`, href: `projects/${slug}/`, status: 'live', added: '2026-12-18',
@@ -124,4 +124,46 @@ test('fpsWatch needs 3 s in a row: a fast patch or a paused tab resets it', () =
   assert.equal(h.tick(5), false);   // a hidden tab's gap is not a slow frame
   assert.equal(run(h, 10, 2), 0);
   assert.equal(run(h, 10, 1.2), 1);
+});
+
+// ---- picking a spot by where its glow is drawn (owner, 12-18: "hard to click some of them")
+const G = (spot, x, y, r = 20, front = true) => ({ spot, x, y, r, front });
+
+test('pickSpot: a click on a glow picks it, even where the old hit box was not', () => {
+  const pts = [G('jumbotron', 450, 400), G('floor', 330, 535)];
+  assert.equal(pickSpot(pts, 452, 404), 'jumbotron');
+  assert.equal(pickSpot(pts, 333, 530), 'floor');
+});
+
+test('pickSpot: small glows still get a finger-sized target (min radius)', () => {
+  const pts = [G('rafters', 100, 100, 6)];
+  assert.equal(pickSpot(pts, 125, 100), 'rafters');      // 25 px off, inside the 28 px minimum
+  assert.equal(pickSpot(pts, 131, 100), null);           // 31 px off: outside
+  assert.equal(pickSpot(pts, 131, 100, 32), 'rafters');  // a larger minimum (touch) reaches it
+});
+
+test('pickSpot: big close-up glows use their drawn radius', () => {
+  assert.equal(pickSpot([G('floor', 400, 400, 80)], 470, 400), 'floor');
+});
+
+test('pickSpot: the nearest glow wins when two overlap, and glows behind the camera never count', () => {
+  const pts = [G('jumbotron', 100, 100, 40), G('rafters', 130, 100, 40)];
+  assert.equal(pickSpot(pts, 112, 100), 'jumbotron');
+  assert.equal(pickSpot(pts, 120, 100), 'rafters');
+  assert.equal(pickSpot([G('tunnel', 50, 50, 40, false)], 50, 50), null);
+});
+
+test('pickSpot: empty or missing input is no pick', () => {
+  assert.equal(pickSpot([], 0, 0), null);
+  assert.equal(pickSpot(null, 0, 0), null);
+});
+
+test('isTap: short, still presses are taps; drags and long presses are not', () => {
+  const d = (x, y, t, type = 'mouse') => ({ x, y, t, type });
+  assert.equal(isTap(d(0, 0, 0), { x: 5, y: 5, t: 200 }), true);
+  assert.equal(isTap(d(0, 0, 0), { x: 12, y: 0, t: 200 }), false);            // a mouse moving 12 px is a drag
+  assert.equal(isTap(d(0, 0, 0, 'touch'), { x: 12, y: 0, t: 200 }), true);   // a finger wobbling 12 px is a tap
+  assert.equal(isTap(d(0, 0, 0, 'touch'), { x: 20, y: 0, t: 200 }), false);
+  assert.equal(isTap(d(0, 0, 0), { x: 0, y: 0, t: 900 }), false);             // long press
+  assert.equal(isTap(null, { x: 0, y: 0, t: 0 }), false);
 });

@@ -79,3 +79,25 @@ export function fpsWatch({ minFps = 20, seconds = 3, windowS = 0.5, maxGap = 1 }
     get tripped() { return tripped; },
   };
 }
+
+// Which spot a click or tap at (x, y) means, by where the glows are drawn (CSS px). points: one per spot,
+// {spot, x, y, r, front}: the glow's projected centre, its on-screen radius, and whether it is in front of the
+// camera. A glow counts within max(r, minR) of its centre, so small far-away glows still get a finger-sized
+// target; when two overlap, the nearest centre wins. Returns the spot id or null.
+export function pickSpot(points, x, y, minR = 28) {
+  let best = null, bestD = Infinity;
+  for (const p of points || []) {
+    if (!p || !p.front) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d <= Math.max(p.r || 0, minR) && d < bestD) { best = p.spot; bestD = d; }
+  }
+  return best;
+}
+
+// Was a press a tap rather than a drag or a long press? down {x, y, t, type} from pointerdown (type is the
+// pointerType), up {x, y, t} from pointerup. Fingers and pens wobble, so they get more slack than a mouse.
+export function isTap(down, up, { mouseSlop = 8, touchSlop = 16, maxMs = 700 } = {}) {
+  if (!down || !up) return false;
+  const slop = down.type === 'mouse' ? mouseSlop : touchSlop;
+  return Math.hypot(up.x - down.x, up.y - down.y) <= slop && up.t - down.t <= maxMs;
+}

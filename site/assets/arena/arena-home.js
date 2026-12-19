@@ -4,7 +4,7 @@
 // from arena-data.json and projects.json, and body data-arena goes "loading" -> "ready" after the first frame.
 // Any error puts the list back (data-arena="list") with one console.warn. home.js renders the list either way.
 import { DATA_URL, etDate, nextSlate, validateProjects } from '../lib.js';
-import { SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch } from './spots.js';
+import { SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap } from './spots.js';
 
 const HERE = new URL('./', import.meta.url);        // assets/arena/
 const SITE = new URL('../../', import.meta.url);    // the site root, where projects.json lives
@@ -437,6 +437,7 @@ function glideTo(id, done) {
   c.maxPolarAngle = Math.PI * (to.high ? 0.64 : 0.47);
   c.maxDistance = Math.max(105, to.pos.distanceTo(to.target) + 5);
   A.view = to.view;
+  if (!id) A.dragged = false;   // heading home: the visitor's own look-around is over
   const finish = () => { A.glide = null; c.enabled = true; c.update(); if (done) done(); };
   const there = A.camera.position.distanceTo(to.pos) < 0.5 && c.target.distanceTo(to.target) < 0.5;
   if (!A.motion || there) {
@@ -480,6 +481,7 @@ function openCard(id, opts = {}) {
   next.hidden = !inTour;
   next.textContent = inTour && A.tour === A.stops.length - 1 ? 'Done' : 'Next';
   card.hidden = false;
+  $('arena-wrap').dataset.card = '1';
   if (A.size.w >= 600) R3A.setDof(A.camera.position.distanceTo(A.controls.target));
   if (opts.focus) (inTour ? next : enter).focus({ preventScroll: true });
 }
@@ -489,6 +491,7 @@ function closeCard(restoreFocus) {
   const id = A.card;
   A.card = null;
   $('arena-card').hidden = true;
+  $('arena-wrap').dataset.card = '';
   R3A.setDof(0);
   A.lastInput = performance.now();
   if (restoreFocus) {
@@ -497,11 +500,39 @@ function closeCard(restoreFocus) {
   }
 }
 
-function showSpot(id, focus) {
+// push: a visitor's own pick (a tap or a chip) gets one history entry, ?spot=<id>, so Back (the browser button or
+// the phone's back gesture) returns to the whole arena instead of leaving the site. Later picks replace that entry.
+function showSpot(id, focus, push) {
   if (A.tour >= 0) endTour(true);
   closeCard(false);
   A.lastInput = performance.now();
+  if (push) {
+    const url = `${location.pathname}?spot=${encodeURIComponent(id)}`;
+    try {
+      if (history.state && history.state.huSpot) history.replaceState({ huSpot: id }, '', url);
+      else history.pushState({ huSpot: id }, '', url);
+    } catch (e) { /* history unavailable (sandboxed frame): the Whole arena button still works */ }
+  }
   glideTo(id, () => openCard(id, { focus }));
+}
+
+// Back to the whole arena (the overview and its sway): the Whole arena button, the card's close button, Escape,
+// a tap on empty space while zoomed in, and Back. With a spot entry in history, step back and let popstate do it.
+function goHome(viaKeyboard) {
+  if (!A) return;
+  let state = null;
+  try { state = history.state; } catch (e) { /* no history */ }
+  if (state && state.huSpot) { A.homeFocus = viaKeyboard; history.back(); return; }
+  homeNow(viaKeyboard);
+  try { if (new URLSearchParams(location.search).has('spot')) history.replaceState(null, '', location.pathname); } catch (e) { /* no history */ }
+}
+function homeNow(viaKeyboard) {
+  if (A.tour >= 0) endTour(false);
+  closeCard(false);
+  A.focus = null;
+  A.lastInput = performance.now();
+  glideTo(null, () => { if (A.motion) startIdle(false); });
+  if (viaKeyboard) $('arena-wrap').focus({ preventScroll: true });
 }
 
 function buildSpotList() {
@@ -511,13 +542,15 @@ function buildSpotList() {
     const li = document.createElement('li');
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'arena-spot-btn'; b.dataset.spot = s.spot;
-    b.textContent = `${s.title}, on ${SPOT_PLACES[s.spot]}`;
-    b.addEventListener('focus', () => {   // Tab: fly to the spot, highlight it
+    b.textContent = s.title;
+    b.setAttribute('aria-label', `${s.title}, on ${SPOT_PLACES[s.spot]}`);
+    b.addEventListener('focus', () => {   // Tab (not a click): fly to the spot, highlight it
+      if (!b.matches(':focus-visible')) return;
       A.focus = s.spot;
       if (A.card !== s.spot && A.tour < 0) { closeCard(false); A.lastInput = performance.now(); glideTo(s.spot); }
     });
     b.addEventListener('blur', () => { if (A.focus === s.spot) A.focus = null; });
-    b.addEventListener('click', e => showSpot(s.spot, e.detail === 0));   // Enter or Space: detail 0, focus the card
+    b.addEventListener('click', e => showSpot(s.spot, e.detail === 0, true));   // Enter or Space: detail 0, focus the card
     li.appendChild(b); ul.appendChild(li);
   }
 }
@@ -540,7 +573,7 @@ function tourStep(viaKeyboard) {
 }
 function tourNext(viaKeyboard) {
   if (A.tour < 0) return;
-  if (A.tour >= A.stops.length - 1) { endTour(true); closeCard(false); return; }
+  if (A.tour >= A.stops.length - 1) { endTour(false); goHome(viaKeyboard); return; }   // Done: back to the whole arena
   A.tour += 1;
   A.card = null;
   tourStep(viaKeyboard);
@@ -554,6 +587,19 @@ function endTour(keepCard) {
 }
 
 // ------------------------------------------------------------------ input
+// Each glow's centre and drawn radius on screen (client px), for pickSpot. The bright ring sits at about 30% of
+// the sprite's size from its centre.
+function glowPoints() {
+  const r = A.canvas.getBoundingClientRect(), v = new THREE.Vector3();
+  const tanHalf = Math.tan(A.camera.fov * Math.PI / 360);
+  return A.glows.map(gs => {
+    v.copy(gs.position).project(A.camera);
+    const dist = Math.max(0.1, A.camera.position.distanceTo(gs.position));
+    return { spot: gs.userData.spot, x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height,
+      r: (gs.scale.x * 0.3) / (dist * tanHalf) * (r.height / 2), front: v.z > -1 && v.z < 1 };
+  });
+}
+
 function wireScene() {
   const { canvas } = A;
   let down = null;
@@ -561,19 +607,28 @@ function wireScene() {
     const r = canvas.getBoundingClientRect();
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   };
+  // A click means the glow it lands on (what the visitor aims at), else whatever the spot's hit box covers
+  // (the scoreboard's screens, a banner). Fingers get a bigger minimum target than a mouse.
   const pickAt = e => {
+    const glow = pickSpot(glowPoints(), e.clientX, e.clientY, e.pointerType === 'mouse' ? 22 : 30);
+    if (glow) return glow;
     A.raycaster.setFromCamera(ndc(e), A.camera);
     const hit = A.raycaster.intersectObjects(A.picks, false)[0];
     return hit ? hit.object.userData.spot : null;
   };
-  canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; A.lastInput = down.t; });
+  canvas.addEventListener('pointerdown', e => {
+    down = { x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType };
+    A.lastInput = down.t;
+  });
+  canvas.addEventListener('pointercancel', () => { down = null; });
   canvas.addEventListener('pointerup', e => {
-    if (!down) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), quick = performance.now() - down.t < 600;
+    const up = { x: e.clientX, y: e.clientY, t: performance.now() };
+    const tap = isTap(down, up), moved = !!down && Math.hypot(up.x - down.x, up.y - down.y) > 8;
     down = null;
-    if (moved > 6 || !quick || A.glide) return;
+    if (!tap) { if (moved) A.dragged = true; return; }   // a drag (looking around: offer the way home) or a long press
     const id = pickAt(e);
-    if (id) showSpot(id, false);
+    if (id) showSpot(id, false, true);
+    else if (A.tour < 0 && (A.card || A.view !== OVERVIEW)) goHome(false);
   });
   let pending = null;
   canvas.addEventListener('pointermove', e => {
@@ -584,10 +639,17 @@ function wireScene() {
   canvas.addEventListener('pointerleave', () => { A.hover = null; canvas.style.cursor = ''; });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !A || phase !== 'ready' || body.dataset.arena !== 'ready') return;
-    if (A.tour >= 0) { endTour(false); return; }
-    if (A.card) closeCard(true);
+    if (A.tour >= 0 || A.card || A.view !== OVERVIEW || A.dragged) goHome(true);
   });
-  $('arena-card-close').addEventListener('click', () => { if (A.tour >= 0) endTour(false); else closeCard(true); });
+  $('arena-card-close').addEventListener('click', e => goHome(e.detail === 0));
+  $('arena-home-btn').addEventListener('click', e => goHome(e.detail === 0));
+  addEventListener('popstate', e => {   // Back or Forward between the whole arena and a spot
+    if (!A || phase !== 'ready') return;
+    const id = e.state && e.state.huSpot;
+    if (id && spotById(id)) showSpot(id, false, false);
+    else homeNow(A.homeFocus);
+    A.homeFocus = false;
+  });
   $('arena-card-next').addEventListener('click', e => tourNext(e.detail === 0));
   $('arena-tour-chip').addEventListener('click', e => startTour(e.detail === 0));
   $('arena-slow-yes').addEventListener('click', () => showList(true, 'Back to the arena'));
@@ -630,6 +692,13 @@ function loop(now) {
   // idle: back to the overview and the sway after 20 s without input (not while a card or the tour is up)
   if (A.motion && !A.idle && !A.glide && !A.card && A.tour < 0 && !A.focus && now - A.lastInput > IDLE_MS) {
     glideTo(null, () => startIdle(false));
+  }
+  const away = A.view !== OVERVIEW || !!A.dragged;
+  if (away !== A.away) {
+    A.away = away;
+    $('arena-home-btn').hidden = !away;
+    if (away) $('arena-tour-chip').hidden = true;
+    else if (A.readyAt && !tourSeen() && A.stops.length) $('arena-tour-chip').hidden = false;
   }
   const t = now / 1000;
   for (const gs of A.glows) {

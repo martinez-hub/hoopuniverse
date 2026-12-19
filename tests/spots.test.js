@@ -1,14 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPOT_IDS, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap, pressPoint } from '../site/assets/arena/spots.js';
+import { SPOT_IDS, SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap, pressPoint } from '../site/assets/arena/spots.js';
 
 const P = (slug, spot, extra = {}) => ({
   slug, title: `Title ${slug}`, blurb: `Blurb ${slug}.`, href: `projects/${slug}/`, status: 'live', added: '2026-12-18',
   ...(spot ? { arena: { spot } } : {}), ...extra,
 });
 
-test('SPOT_IDS lists the seven places in arena order', () => {
-  assert.deepEqual(SPOT_IDS, ['jumbotron', 'floor', 'rafters', 'scorers-table', 'wnba-banner', 'center-court', 'tunnel']);
+test('SPOT_IDS lists the eight places in arena order', () => {
+  assert.deepEqual(SPOT_IDS, ['jumbotron', 'floor', 'rafters', 'scorers-table', 'wnba-banner', 'center-court', 'tunnel', 'jerseys']);
+});
+
+test('SPOT_PLACES names every spot, and the retired jerseys by name', () => {
+  for (const id of SPOT_IDS) assert.equal(typeof SPOT_PLACES[id], 'string', id);
+  assert.equal(SPOT_PLACES.jerseys, 'the retired jerseys');
+});
+
+test('the jerseys spot comes last, so the first-visit tour is unchanged', () => {
+  const all = spotsFrom(SPOT_IDS.map((id, i) => P(`p${i}`, id)));
+  assert.deepEqual(all.map(s => s.spot).slice(-1), ['jerseys']);
+  assert.deepEqual(tourStops(spotsFrom([P('k', 'jerseys'), P('a', 'jumbotron'), P('b', 'floor'), P('c', 'rafters')])).map(s => s.spot),
+    ['jumbotron', 'floor', 'rafters', 'jerseys']);
 });
 
 test('spotsFrom returns one entry per placed project, in SPOT_IDS order', () => {

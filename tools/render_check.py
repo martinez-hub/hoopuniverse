@@ -1,8 +1,9 @@
 """Render each Hoop Universe page in headless Chrome at 1280 and 390 px (local only).
 
-Page list: projects.json plus the fixed pages, including three extra views of the home arena (?list=1, ?spot=floor,
-?tour=1). 1280 px: marker per page (home: body data-arena and the project cards, plus the open card for ?spot= and
-?tour=; Elo: render status and spot rows; shots: hexes drawn and "Data through"; others: their h1 text). 390 px: a
+Page list: projects.json plus the fixed pages, including four extra views of the home arena (?list=1, ?spot=floor,
+?spot=jerseys, ?tour=1). 1280 px: marker per page (home: body data-arena and the project cards, plus the open card for
+?spot= and ?tour=; Elo: render status and spot rows; shots: hexes drawn and "Data through"; Kobe: the script finished
+and the closing line is there; others: their h1 text). 390 px: a
 390-wide same-origin iframe in a wrapper page; PASS only if the framed page's scrollWidth <= clientWidth (and, for
 the arena views, its data-arena is as expected). Arena views use viewport-sized windows (1280 x 800; a 390 x 844
 frame) and 20 s of virtual time; Chrome gets WebGL from SwiftShader (on the CPU).
@@ -56,6 +57,7 @@ FIXED = {  # url path under /hoopuniverse/ -> shot name
     "": "home",
     "?list=1": "home_list",
     "?spot=floor": "home_spot",
+    "?spot=jerseys": "home_jerseys",
     "?tour=1": "home_tour",
     "predictions/": "predictions",
     "about/": "about",
@@ -63,8 +65,10 @@ FIXED = {  # url path under /hoopuniverse/ -> shot name
 }
 FIXED_MARKERS = {"predictions": 'class="game', "about": "Not affiliated", "404": "Air ball."}
 PREVIEWS_UNAVAILABLE = "Game Previews are unavailable for now."   # /previews/ with no manifest (site/assets/previews.js)
-ARENA_EXPECT = {"home": "ready", "home_list": "list", "home_spot": "ready", "home_tour": "ready"}   # body data-arena
-ARENA_VIEWS = {"home", "home_spot", "home_tour"}   # viewport-sized windows and a phone-sized 390 frame
+ARENA_EXPECT = {"home": "ready", "home_list": "list", "home_spot": "ready", "home_jerseys": "ready", "home_tour": "ready"}   # body data-arena
+ARENA_VIEWS = {"home", "home_spot", "home_jerseys", "home_tour"}   # viewport-sized windows and a phone-sized 390 frame
+SPOT_VIEWS = {"home_spot": "floor", "home_jerseys": "jerseys"}   # ?spot= views: the card that must be open
+KOBE_CLOSING = "Kobe Bryant, 1978–2020."   # the tribute's fixed closing line
 ONLY_1280 = {"home_tour"}
 # Elo spot rows (data-check key -> cells that must each appear whole in the row), from the page's own check script.
 ELO_ROWS = {
@@ -194,13 +198,13 @@ def arena_check(name: str, dom: str) -> tuple[bool, str]:
     cards = dom.count('class="card"')
     ok = state == ARENA_EXPECT[name] and cards > 0
     note = f"data-arena={state} cards={cards}"
-    if name in ("home_spot", "home_tour"):
+    if name in SPOT_VIEWS or name == "home_tour":
         tag = re.search(r'<div class="arena-card" id="arena-card"[^>]*>', dom)
         is_open = bool(tag) and "hidden" not in tag.group(0)
         title = re.search(r'id="arena-card-title">(.*?)</h2>', dom, re.S)
         kicker = re.search(r'id="arena-card-kicker">(.*?)</p>', dom, re.S)
         title, kicker = text_of(title.group(1)) if title else "", text_of(kicker.group(1)) if kicker else ""
-        want = title == spot_title("floor") if name == "home_spot" else kicker.startswith("Tour · 1 of")
+        want = title == spot_title(SPOT_VIEWS[name]) if name in SPOT_VIEWS else kicker.startswith("Tour · 1 of")
         ok = ok and is_open and want
         note += f" card={'open' if is_open else 'closed'} [{kicker}: {title}]"
     return ok, note
@@ -227,6 +231,10 @@ def marker_check(name: str, path: str, dom: str) -> tuple[bool, str]:
         h1 = h1_text(path)
         ok = h1 == "Game Previews" and h1 in dom and PREVIEWS_UNAVAILABLE in dom
         return ok, f"h1={'yes' if h1 in dom else 'NO'} unavailable={'yes' if PREVIEWS_UNAVAILABLE in dom else 'NO'}"
+    if name == "kobe":   # the tribute: its script finished (main data-ready="1") and the fixed closing line is there
+        ready = bool(re.search(r'<main id="kobe"[^>]*data-ready="1"', dom))
+        closing = KOBE_CLOSING in dom
+        return ready and closing, f"data-ready={'1' if ready else '0'} closing={'yes' if closing else 'NO'}"
     if name == "shots":
         hx = len(re.findall(r'class="hx"', dom))
         thru = re.search(r"Data through (\d{4}-\d{2}-\d{2})", dom)

@@ -1,12 +1,13 @@
 // Arena home: pure helpers (no DOM, no THREE), so Node can test them.
 // Spots are the places in the arena a project can claim with "arena": {"spot": ...} in projects.json.
 
-export const SPOT_IDS = ['jumbotron', 'floor', 'rafters', 'scorers-table', 'wnba-banner', 'center-court', 'tunnel'];
+// New spots go at the end: tourStops() takes the first four present, so the order sets the first-visit tour.
+export const SPOT_IDS = ['jumbotron', 'floor', 'rafters', 'scorers-table', 'wnba-banner', 'center-court', 'tunnel', 'jerseys'];
 
 // How each spot is named in the keyboard list ("Predictions, on the scoreboard").
 export const SPOT_PLACES = {
   jumbotron: 'the scoreboard', floor: 'the floor', rafters: 'the rafters', 'scorers-table': "the scorer's table",
-  'wnba-banner': 'the WNBA banner', 'center-court': 'centre court', tunnel: 'the tunnel',
+  'wnba-banner': 'the WNBA banner', 'center-court': 'centre court', tunnel: 'the tunnel', jerseys: 'the retired jerseys',
 };
 
 // One entry per placed project, in SPOT_IDS order. Projects without a spot, and unknown spots, are left out;

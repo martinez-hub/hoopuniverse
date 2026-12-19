@@ -31,6 +31,10 @@ const OVERVIEW = { pos: [0, 44, 74], target: [0, 25, 0], fov: 61, maxFov: 72 }; 
 const BOARD_Y = 46;     // screen centre: bottom of the board about 37 ft above the floor, top about 53 ft
 const RAFTERS_Y = 70;   // centre of the champion banners (8 x 14 ft): above the board's top edge as seen from the overview
 const WNBA_Y = 52;      // centre of the WNBA banner (12 x 18 ft) over the right end
+// The retired jerseys (two, 6 x 8.25 ft) hang over the far right of the court: right of the scoreboard and below the
+// champion banners as seen from the overview. At 390 px their glow is in frame, and the 24 runs off the right edge, as
+// the champion banners do. Turned 15 degrees towards the overview.
+const JERSEYS = { c: [28, 54, -30], rotY: -0.26, w: 6, h: 8.25, gap: 1.4 };
 const SPOTS3D = {
   jumbotron: { pos: [0, 41, 50], target: [0, BOARD_Y - 2, 0], fov: 38, glow: [0, BOARD_Y - 14, 0], size: 8, pick: [[0, BOARD_Y - 1, 0], [25, 18, 25]] },
   // floor: from over the left half, so the scoreboard stays out of frame
@@ -41,6 +45,8 @@ const SPOTS3D = {
   'wnba-banner': { pos: [20, 46, 14], target: [56, WNBA_Y, 0], fov: 38, glow: [56, WNBA_Y - 11.5, 0], size: 7, pick: [[56, WNBA_Y, 0], [3, 20, 14]] },
   'center-court': { pos: [0, 30, 36], target: [0, 0, 0], fov: 38, glow: [0, 3, 0], size: 7, pick: [[0, 1, 0], [13, 2, 13]] },
   tunnel: { pos: [-23, 16, -8], target: [-23, 6, -46], fov: 38, glow: [-23, 6, -46], size: 6, pick: [[-23, 5, -45], [10, 10, 6]] },
+  // jerseys: from in front of them, right of the scoreboard so it stays out of the way
+  jerseys: { pos: [20.3, 46, -1], target: JERSEYS.c, fov: 38, glow: [28, 47.4, -30], size: 6, pick: [JERSEYS.c, [15, 9, 5]] },
 };
 // The 24 made-up banners round the back walls, thinned to 6 (ends and near side; the far side has the champions).
 const BANNER_SLOTS = { left: [1, 2], right: [1, 2], near: [2, 5], far: [] };
@@ -265,6 +271,51 @@ function bannerCanvas(w, h, bg, trim, lines) {
   return cv;
 }
 
+// A hung jersey, 256 x 352 (the 6 x 8.25 ft plane), drawn like the Lakers' retired jerseys in their rafters: the gold
+// home top seen from the back, purple neck and armhole trim with a white stripe, the name arched over a purple number
+// outlined in white. Team colours and lettering only, no logos.
+const LAKERS = { gold: '#fdb927', purple: '#552583', white: '#f4f1ea' };
+const BLOCK = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
+function jerseyCanvas(name, num) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 352;
+  const g = cv.getContext('2d');
+  const shape = () => {   // back view: a shallow neck, straps, deep armholes
+    g.beginPath(); g.moveTo(66, 8); g.lineTo(98, 8); g.quadraticCurveTo(128, 30, 158, 8); g.lineTo(190, 8);
+    g.quadraticCurveTo(196, 96, 242, 118); g.lineTo(242, 346); g.lineTo(14, 346); g.lineTo(14, 118);
+    g.quadraticCurveTo(60, 96, 66, 8); g.closePath();
+  };
+  shape(); g.fillStyle = LAKERS.gold; g.fill();
+  // trim: purple bands on the neck and armholes with a thin white stripe inside them (clipped to the jersey)
+  g.save(); shape(); g.clip();
+  const trim = (draw) => {
+    g.lineCap = 'round'; g.strokeStyle = LAKERS.purple; g.lineWidth = 22; draw(); g.stroke();
+    g.strokeStyle = LAKERS.white; g.lineWidth = 4; draw(); g.stroke();
+  };
+  trim(() => { g.beginPath(); g.moveTo(98, 8); g.quadraticCurveTo(128, 30, 158, 8); });
+  trim(() => { g.beginPath(); g.moveTo(66, 8); g.quadraticCurveTo(60, 96, 14, 118); });
+  trim(() => { g.beginPath(); g.moveTo(190, 8); g.quadraticCurveTo(196, 96, 242, 118); });
+  g.restore();
+  // a soft fold shadow down the sides, so it reads as cloth under the lights
+  const fold = g.createLinearGradient(14, 0, 242, 0);
+  fold.addColorStop(0, 'rgba(0,0,0,.18)'); fold.addColorStop(0.2, 'rgba(0,0,0,0)'); fold.addColorStop(0.8, 'rgba(0,0,0,0)');
+  fold.addColorStop(1, 'rgba(0,0,0,.18)');
+  g.save(); shape(); g.clip(); g.fillStyle = fold; g.fillRect(0, 0, 256, 352); g.restore();
+  // the name, arched letter by letter over the number
+  g.fillStyle = LAKERS.purple; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 27px ${BLOCK}`;
+  const letters = [...name], R = 280, span = 0.5, cx = 128, cy = 128 + R;
+  letters.forEach((ch, k) => {
+    const a = -span / 2 + span * (letters.length === 1 ? 0.5 : k / (letters.length - 1));
+    g.save(); g.translate(cx + R * Math.sin(a), cy - R * Math.cos(a)); g.rotate(a); g.fillText(ch, 0, 0); g.restore();
+  });
+  // the number: tall block figures, purple with a white outline
+  g.save(); g.translate(128, 236); g.scale(0.78, 1.1);
+  g.font = `900 128px ${BLOCK}`; g.lineJoin = 'round';
+  g.strokeStyle = LAKERS.white; g.lineWidth = 14; g.strokeText(num, 0, 0);
+  g.fillStyle = LAKERS.purple; g.fillText(num, 0, 0);
+  g.restore();
+  return cv;
+}
+
 // ------------------------------------------------------------------ building the scene
 function build(projects, data, motion) {
   const errors = validateProjects(projects);
@@ -301,7 +352,7 @@ function build(projects, data, motion) {
     return m;
   };
   const dark = new T3.MeshBasicMaterial({ color: 0x15161a });
-  const addBox = (sx, sy, sz, pos) => { const m = new T3.Mesh(new T3.BoxGeometry(sx, sy, sz), dark); m.position.set(...pos); m.layers.set(MAIN_ONLY); scene.add(m); };
+  const addBox = (sx, sy, sz, pos) => { const m = new T3.Mesh(new T3.BoxGeometry(sx, sy, sz), dark); m.position.set(...pos); m.layers.set(MAIN_ONLY); scene.add(m); return m; };
   // rafters: the recent champions, newest at the left as seen from the court
   if (has('rafters') && data.banners && data.banners.length) {
     const n = data.banners.length, pitch = 10;
@@ -349,6 +400,20 @@ function build(projects, data, motion) {
     g.fillStyle = HU.ink; g.fillRect(0, 0, 512, 128); g.fillStyle = HU.cream; g.textAlign = 'center'; g.textBaseline = 'middle';
     fitFont(g, 'TRAINING ROOM', 800, 64, FONT, 470); g.fillText('TRAINING ROOM', 256, 66);
     addFlat(cv, 8, 2, [-23, 10.4, -54.4], 0, 0.9);
+  }
+  // the retired jerseys: 8 and 24, hung from a dark bar like the jerseys in the Lakers' rafters
+  if (has('jerseys')) {
+    const J = JERSEYS, ax = [Math.cos(J.rotY), 0, -Math.sin(J.rotY)], off = (J.w + J.gap) / 2, top = J.c[1] + J.h / 2;
+    ['8', '24'].forEach((num, k) => {
+      const s = k ? off : -off, pos = [J.c[0] + ax[0] * s, J.c[1], J.c[2] + ax[2] * s];
+      addFlat(jerseyCanvas('BRYANT', num), J.w, J.h, pos, J.rotY, 0.85);
+    });
+    const bar = addBox(2 * J.w + J.gap + 1.2, 0.35, 0.35, [J.c[0], top + 0.25, J.c[2]]);
+    bar.rotation.y = J.rotY;
+    for (const s of [-1, 1]) {   // two hangers from the bar's ends up to the roof
+      const x = J.c[0] + ax[0] * s * (J.w + J.gap / 2), z = J.c[2] + ax[2] * s * (J.w + J.gap / 2);
+      addBox(0.12, 104 - top, 0.12, [x, (104 + top) / 2, z]);
+    }
   }
   // spots: a pulsing ring marker (main camera only) and an invisible pick box (layer 0, which the raycaster tests)
   const glowTex = (() => {

@@ -52,5 +52,14 @@
     "status": "experimental",
     "added": "2026-12-18",
     "arena": {"spot": "wnba-banner"}
+  },
+  {
+    "slug": "kobe",
+    "title": "Kobe Bryant: the Black Mamba",
+    "blurb": "A fan tribute: twenty seasons with the Lakers told with his shots, his numbers and his words, from the 81 to the farewell 60.",
+    "href": "projects/kobe/",
+    "status": "live",
+    "added": "2026-12-19",
+    "arena": {"spot": "jerseys"}
   }
 ]

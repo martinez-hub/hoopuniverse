@@ -1,0 +1,13 @@
+{
+  "slug": "kobe",
+  "entry": "index.html",
+  "files": [
+    "app.js",
+    "data",
+    "photos"
+  ],
+  "title": "Kobe Bryant: the Black Mamba",
+  "replacements": [],
+  "extra_css": "",
+  "exception": "ADDING_A_PROJECT.md step 4 (never publish third-party prose) is relaxed for this page only, on the owner's approval of 2026-12-19: Kobe Bryant's own words and short lines from articles (each at most 50 words) are quoted with the source named and linked. No ESPN, Getty or AP images; photos are Wikimedia Commons, credited under each one."
+}

@@ -5,6 +5,7 @@
     "data"
   ],
   "title": "Shot chart explorer",
+  "description": "NBA shot charts since 1996-97: where shots come from and how well they go in, for the league, any team or any player.",
   "replacements": [
     {
       "old": "play-in games (season type 5) and the NBA Cup final (season type 6)",

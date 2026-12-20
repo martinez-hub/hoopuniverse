@@ -93,9 +93,10 @@ footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line);
 footer p { margin: 6px 0; }
 #selftest { white-space: pre-wrap; font-size: 11px; }
 </style>
-<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/project-shell.css"><style>@media (max-width:760px){ #zones{ display:block; overflow-x:auto; max-width:100%; } }</style></head>
-<body><div class="hu-bar"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></div>
+<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script><link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/project-shell.css"><meta name="description" content="NBA shot charts since 1996-97: where shots come from and how well they go in, for the league, any team or any player."><style>@media (max-width:760px){ #zones{ display:block; overflow-x:auto; max-width:100%; } }</style></head>
+<body><nav class="hu-bar" aria-label="Hoop Universe"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></nav>
 <div class="wrap">
+<main>
   <h1>Shot chart explorer</h1>
   <p class="label" id="label">Descriptive. Data through ...</p>
 
@@ -120,7 +121,7 @@ footer p { margin: 6px 0; }
   </div>
 
   <div id="flag" class="flag hidden" role="note"></div>
-  <p id="info" class="info"></p>
+  <p id="info" class="info">Loading the shot data…</p>
 
   <div class="main">
     <div class="court-box" id="court-box">
@@ -151,6 +152,7 @@ footer p { margin: 6px 0; }
       <svg class="spark" id="spark" viewBox="0 0 520 190" role="img" aria-label="League three-point attempt share by season"></svg>
     </div>
   </div>
+</main>
 
   <footer>
     <p>Regular season by default; tick Playoffs for playoff games. Play-in games and the NBA Cup final are left out (they are

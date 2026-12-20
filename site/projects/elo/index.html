@@ -130,19 +130,15 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
       else put('error: ' + (e && e.message ? e.message : e) + (e && e.lineno ? ' (line ' + e.lineno + ')' : ''));
     }, true);
     window.addEventListener('unhandledrejection', function (e) { put('unhandled rejection: ' + (e && e.reason)); });
-    // errors raised before <body> exists (e.g. a data file that failed to load) are written out here
+    // errors raised before #errors is parsed (e.g. a head resource that failed to load) are written out here
     document.addEventListener('DOMContentLoaded', function () {
       var el = document.getElementById('errors');
       if (el && window.__errs.length) el.textContent = window.__errs.join('\n');
     });
   })();
 </script>
-<script src="data/meta.js"></script>
-<script src="data/franchises.js"></script>
-<script src="data/lines.js"></script>
-<script src="data/tables.js"></script>
-<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/project-shell.css"><style>#render-status{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}.tables2>div{min-width:0;}</style></head>
-<body><div class="hu-bar"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></div>
+<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script><link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/project-shell.css"><meta name="description" content="Eighty seasons of NBA team strength: every franchise's Elo rating, the best teams ever, the biggest upsets and home advantage."><style>#render-status{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}.tables2>div{min-width:0;}</style></head>
+<body><nav class="hu-bar" aria-label="Hoop Universe"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></nav>
 <header>
   <h1>NBA history: 80 seasons of team strength</h1>
   <p class="label" id="page-label">Descriptive. Ratings by FiveThirtyEight's published method; data through 2026-12-05.</p>
@@ -150,6 +146,7 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
     <a href="#lines">Franchise strength</a><a href="#best">Best teams ever</a><a href="#upsets">Biggest upsets</a>
     <a href="#home">Home advantage</a><a href="#champions">Champions</a><a href="#method">Method and credits</a>
   </nav>
+  <p class="note" id="loading">Loading the ratings data&hellip;</p>
   <div id="errors" role="alert"></div>
 </header>
 <main>
@@ -241,9 +238,14 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
 </main>
 <footer>Ratings computed locally. <span id="m-counts"></span></footer>
 
+<script src="data/meta.js"></script>
+<script src="data/franchises.js"></script>
+<script src="data/lines.js"></script>
+<script src="data/tables.js"></script>
 <script>
 (function () {
 'use strict';
+document.getElementById('loading').hidden = true;
 var META = window.HIST_META, FRAN = window.HIST_FRAN, LINES = window.HIST_LINES, T = window.HIST_TABLES;
 if (!META || !FRAN || !LINES || !T) { throw new Error('data files missing (data/*.js)'); }
 

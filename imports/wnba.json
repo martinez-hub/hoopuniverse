@@ -3,6 +3,7 @@
   "entry": "wnba_phase1.html",
   "files": [],
   "title": "WNBA game predictor",
+  "description": "An early, experimental WNBA win-probability model, with its data audit and baseline scores.",
   "replacements": [
     {
       "old": "<h1>WNBA predictor, phase 1</h1>",

@@ -20,16 +20,24 @@ import re
 import shutil
 import sys
 import tempfile
+from html import escape
 from pathlib import Path, PurePosixPath
 
-BAR = ('<div class="hu-bar"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" '
-       'width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></div>')
+BAR = ('<nav class="hu-bar" aria-label="Hoop Universe"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" '
+       'width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></nav>')
 FOOT = ('<div class="hu-foot">Hoop Universe · Not affiliated with the NBA or its teams · '
         '<a href="../../about/">About and credits</a></div>')
+# The site's theme line, the same as in site/index.html: the visitor's saved choice ("hu-theme"), else the OS
+# preference, set as data-theme on <html> before the page is drawn.
+THEME_LINE = ("<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement"
+              ".setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();"
+              "</script>")
 HEAD_LINKS = ('<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">'
               '<link rel="stylesheet" href="../../assets/project-shell.css">')
+SHELL_THEMES = ("dark", "light")
 OPAQUE = re.compile(r"<script\b.*?</script\s*>|<style\b.*?</style\s*>|<!--.*?-->", re.I | re.S)
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
+META_DESC = re.compile(r"""<meta\b[^>]*?(?<![\w-])name\s*=\s*(["']?)description\1(?=[\s/>])[^>]*>""", re.I)
 
 
 class ImportError_(Exception):
@@ -55,6 +63,12 @@ def bad_files_entries(files) -> list[str]:
 
 
 def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
+    desc = cfg.get("description")
+    if not isinstance(desc, str) or not desc.strip():
+        raise ImportError_("description must be a non-empty string (it becomes the page's meta description)")
+    theme = cfg.get("shell_theme")
+    if theme is not None and theme not in SHELL_THEMES:
+        raise ImportError_(f"shell_theme must be one of {', '.join(SHELL_THEMES)}, got {theme!r}")
     entry = src / cfg["entry"]
     if not entry.is_file():
         raise ImportError_(f"entry missing: {cfg['entry']}")
@@ -85,6 +99,15 @@ def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
                 raise ImportError_(f"replacement must occur exactly once, found {n}: {rep['old'][:60]!r}")
             html = html.replace(rep["old"], rep["new"], 1)
         masked = _mask(html)
+    # One meta description: the first existing tag is replaced where it stands, any others are dropped;
+    # with none, the tag goes into the injected head below.
+    desc_tag = '<meta name="description" content="' + escape(desc, quote=False).replace('"', "&quot;") + '">'
+    found = list(META_DESC.finditer(masked))
+    for m in reversed(found[1:]):
+        html = html[:m.start()] + html[m.end():]
+    if found:
+        html = html[:found[0].start()] + desc_tag + html[found[0].end():]
+        masked = _mask(html)
     # Positions are recomputed after replacements, from the masked text.
     head_m = re.search(r"</head\s*>", masked, re.I)
     body_m = re.search(r"<body\b[^>]*>", masked, re.I)
@@ -96,7 +119,10 @@ def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
     # Edit from the end backwards so earlier offsets stay valid.
     html = html[:end_m.start()] + FOOT + html[end_m.start():]
     html = html[:body_m.end()] + BAR + html[body_m.end():]
-    html = html[:head_m.start()] + HEAD_LINKS + extra + html[head_m.start():]
+    # A page with a fixed shell_theme gets no theme line: the line would overwrite data-theme with the
+    # visitor's choice.
+    head = ("" if theme else THEME_LINE) + HEAD_LINKS + ("" if found else desc_tag) + extra
+    html = html[:head_m.start()] + head + html[head_m.start():]
     tm = list(re.finditer(r"<title>.*?</title>", _mask(html), re.I | re.S))
     if len(tm) == 1:
         html = html[:tm[0].start()] + f"<title>{title}</title>" + html[tm[0].end():]
@@ -104,6 +130,14 @@ def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
         html = html.replace(HEAD_LINKS, f"<title>{title}</title>" + HEAD_LINKS, 1)
     else:
         raise ImportError_("entry has more than one <title>")
+    if theme:
+        roots = list(re.finditer(r"<html\b[^>]*>", _mask(html), re.I))
+        if len(roots) != 1:
+            raise ImportError_(f"shell_theme needs exactly one <html> tag, found {len(roots)}")
+        if re.search(r"\sdata-theme\s*=", roots[0].group(0), re.I):
+            raise ImportError_("shell_theme is set but the entry's <html> tag already has data-theme")
+        at = roots[0].end() - 1
+        html = html[:at] + f' data-theme="{theme}"' + html[at:]
     dest.mkdir(parents=True)
     (dest / "index.html").write_text(html, encoding="utf-8")
     results: list[tuple[str, str]] = []

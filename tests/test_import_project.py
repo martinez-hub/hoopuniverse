@@ -2,12 +2,14 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 import import_project  # noqa: E402
 
 PAGE = (
@@ -36,7 +38,7 @@ class ImportTest(unittest.TestCase):
 
     def cfg(self, **over):
         c = {"slug": "demo", "entry": "page.html", "files": ["data"], "title": "Demo page",
-             "replacements": [], "extra_css": ""}
+             "description": "A demo page.", "replacements": [], "extra_css": ""}
         c.update(over)
         self.cfg_path.write_text(json.dumps(c), encoding="utf-8")
         return self.cfg_path
@@ -54,8 +56,8 @@ class ImportTest(unittest.TestCase):
         self.assertNotIn("Old", html)
         self.assertIn('<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">', html)
         self.assertIn('<link rel="stylesheet" href="../../assets/project-shell.css">', html)
-        self.assertIn('<body class="x"><div class="hu-bar"><a class="hu-bar-home" href="../../">', html)
-        self.assertIn('href="../../#projects-h">All projects</a></div>', html)
+        self.assertIn('<body class="x"><nav class="hu-bar" aria-label="Hoop Universe"><a class="hu-bar-home" href="../../">', html)
+        self.assertIn('href="../../#projects-h">All projects</a></nav>', html)
         self.assertIn('<div class="hu-foot">Hoop Universe · Not affiliated with the NBA or its teams · <a href="../../about/">About and credits</a></div></body>', html)
         self.assertNotIn("<style>", html)
         out = self.site / "projects" / "demo"
@@ -108,7 +110,7 @@ class ImportTest(unittest.TestCase):
         page = PAGE.replace("</head>", "</head>").replace("<h1>", "<script>// before <body> exists\n</script><h1>")
         (self.src / "page.html").write_text(page, encoding="utf-8")
         self.assertEqual(self.run_import(), 0)
-        self.assertIn('<body class="x"><div class="hu-bar">', self.page())
+        self.assertIn('<body class="x"><nav class="hu-bar"', self.page())
 
     def test_extra_css_in_style(self):
         self.assertEqual(self.run_import(extra_css="table{display:block}"), 0)
@@ -168,6 +170,88 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(self.run_import(), 0)
         self.assertNotEqual(self.run_import(replacements=[{"old": "nothere", "new": "x", "why": "t"}]), 0)
         self.assertTrue((self.site / "projects" / "demo" / "index.html").is_file())
+
+    def test_bar_is_a_nav_landmark(self):
+        self.assertEqual(self.run_import(), 0)
+        html = self.page()
+        self.assertEqual(html.count('<nav class="hu-bar" aria-label="Hoop Universe">'), 1)
+        self.assertNotIn('<div class="hu-bar"', html)
+
+    def test_theme_line_is_the_site_index_line(self):
+        site_line = next(line.strip() for line in (REPO / "site" / "index.html").read_text(encoding="utf-8").splitlines()
+                         if "localStorage.getItem('hu-theme')" in line)
+        self.assertEqual(self.run_import(), 0)
+        html = self.page()
+        head = html[:html.index("</head>")]
+        self.assertEqual(html.count(site_line), 1)
+        self.assertIn(site_line, head)
+        self.assertLess(head.index(site_line), head.index('<link rel="icon"'))
+        self.assertIn("<html><head>", html)
+
+    def test_shell_theme_fixes_the_theme_and_drops_the_theme_line(self):
+        for theme in ("dark", "light"):
+            with self.subTest(theme=theme):
+                self.assertEqual(self.run_import(shell_theme=theme), 0)
+                html = self.page()
+                self.assertTrue(html.startswith(f'<!doctype html><html data-theme="{theme}"><head>'), html[:60])
+                self.assertNotIn("hu-theme", html)
+
+    def test_bad_shell_theme_refused(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.run_import(shell_theme="blue"), 1)
+            (self.src / "page.html").write_text(PAGE.replace("<html>", '<html data-theme="light">'), encoding="utf-8")
+            self.assertEqual(self.run_import(shell_theme="dark"), 1)
+        self.assertEqual(list((self.site / "projects").iterdir()), [])
+
+    def test_shell_css_has_a_dark_variant_for_bar_and_footer(self):
+        css = (REPO / "site" / "assets" / "project-shell.css").read_text(encoding="utf-8")
+        self.assertIn("@media (prefers-color-scheme:dark)", css)
+        media = css[css.index("@media (prefers-color-scheme:dark)"):]
+        for scope, text in ((':root[data-theme="dark"]', css), (':root:not([data-theme="light"])', media)):
+            for sel in (".hu-bar", ".hu-foot"):
+                with self.subTest(scope=scope, sel=sel):
+                    self.assertRegex(text, re.escape(f"{scope} {sel}") + r"[,{][^}]*background:#")
+            for sel in (".hu-bar a", ".hu-bar a:hover", ".hu-bar a:focus-visible", ".hu-foot a"):
+                with self.subTest(scope=scope, sel=sel):
+                    self.assertRegex(text, re.escape(f"{scope} {sel}") + r"[,{][^}]*color:#")
+
+    def test_one_meta_description_from_the_config(self):
+        self.assertEqual(self.run_import(description='Shots & "zones" <since 1997>.'), 0)
+        html = self.page()
+        self.assertEqual(html.count('<meta name="description"'), 1)
+        self.assertIn('<meta name="description" content="Shots &amp; &quot;zones&quot; &lt;since 1997&gt;.">',
+                      html[:html.index("</head>")])
+
+    def test_existing_meta_description_replaced_in_place(self):
+        page = PAGE.replace("<title>Old</title>", '<title>Old</title><meta name="description" content="old one">'
+                            "<meta content='second' name=Description>")
+        (self.src / "page.html").write_text(page, encoding="utf-8")
+        self.assertEqual(self.run_import(), 0)
+        html = self.page()
+        self.assertEqual(html.lower().count("description"), 1)
+        self.assertIn('</title><meta name="description" content="A demo page.">', html)
+        self.assertNotIn("old one", html)
+        self.assertNotIn("second", html)
+
+    def test_description_text_inside_script_is_left_alone(self):
+        code = "<script>var m = '<meta name=\"description\" content=\"in code\">';</script>"
+        (self.src / "page.html").write_text(PAGE.replace("<h1>", code + "<h1>"), encoding="utf-8")
+        self.assertEqual(self.run_import(), 0)
+        html = self.page()
+        self.assertIn(code, html)
+        self.assertIn('<meta name="description" content="A demo page.">', html[:html.index("</head>")])
+
+    def test_missing_or_empty_description_refused(self):
+        for desc in ("missing", None, "", "  ", 5):
+            with self.subTest(desc=desc):
+                c = {"slug": "demo", "entry": "page.html", "files": ["data"], "title": "Demo page", "description": desc}
+                if desc == "missing":
+                    del c["description"]
+                self.cfg_path.write_text(json.dumps(c), encoding="utf-8")
+                argv = ["import_project.py", str(self.cfg_path), str(self.src), "--site", str(self.site)]
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(import_project.main(argv), 1)
+                self.assertEqual(list((self.site / "projects").iterdir()), [])
 
 
 if __name__ == "__main__":

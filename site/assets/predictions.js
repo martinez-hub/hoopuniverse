@@ -340,7 +340,7 @@
     yl.textContent = 'Observed';
     chart.appendChild(yl);
     points.forEach(function (p) {
-      var label = 'Predicted ' + pct(p.predicted) + ', home team won ' + pct(p.observed) + ' of ' + p.n.toLocaleString() + ' games';
+      var label = 'Predicted ' + pct(p.predicted) + ', home team won ' + pct(p.observed) + ' of ' + p.n.toLocaleString('en-US') + ' games';
       var g = svg('g', { class: 'pt', tabindex: '0', role: 'img', 'aria-label': label });
       g.appendChild(svg('circle', { cx: x(p.predicted), cy: y(p.observed), r: 14, class: 'hit-area' }));
       g.appendChild(svg('circle', { cx: x(p.predicted), cy: y(p.observed), r: 5, class: 'dot' }));
@@ -437,14 +437,14 @@
     var paras = [
       el('p', null, el('b', null, 'Data. '),
         'Every regular-season, play-in and playoff game since ' + d.first_season + ', ' +
-        d.games.toLocaleString() + ' games and ' + d.player_games.toLocaleString() +
+        d.games.toLocaleString('en-US') + ' games and ' + d.player_games.toLocaleString('en-US') +
         ' player appearances, pulled from ESPN’s public scoreboard data. A scheduled job adds the night’s games early each morning and refreshes the injury report late each afternoon, Eastern time.'),
       el('p', null, el('b', null, 'Winner. '),
         'Each game is described by ' + w.features.length + ' numbers computed only from what was known before tip-off: Elo ratings, recent offensive and defensive efficiency, the four factors, rest and back-to-backs, and each roster\u2019s expected strength, from player plus-minus ratings weighted by projected minutes and each player\u2019s chance of playing in the NBA\u2019s official injury report. A neural network (' +
         w.embedding + ') embeds those numbers and a Gaussian-process head turns the embedding into a win probability, shrinking it toward 50% when a matchup looks unlike its training data.' +
         (w.mirrored ? ' Each training game is used twice, once from each team\u2019s side, and each prediction averages the two views, so the model treats home and away teams consistently.' : '') +
         ' It is retrained every morning on ' +
-        w.trained_on.toLocaleString() + ' games.' +
+        w.trained_on.toLocaleString('en-US') + ' games.' +
         (w.stacked ? ' When a betting line is posted, a second Gaussian-process head takes two inputs, the line\u2019s win probability (several sportsbooks\u2019 median, bookmaker margin removed) and the team-form model\u2019s, and its output is the published pick. Over three seasons that model matched the closing line within noise and did not beat it, nor the opening line: what the features know, the betting market has largely priced in already.' : '')),
       el('p', null, el('b', null, 'Scores and stat lines. '),
         'TimesFM 2.5 reads each team’s points, and each rotation player’s points, rebounds, assists and threes, as a time series of up to ' +
@@ -458,10 +458,12 @@
   }
 
   // ---------------------------------------------------------------- load
+  // Without a valid generated_at the update time is left out rather than printed as "Invalid Date".
   function renderStamp(data) {
-    document.getElementById('stamp').textContent =
-      'Updated ' + fmtStamp(data.generated_at) + ', with box scores through ' +
-      fmtDate(data.data.through, { month: 'long', day: 'numeric' }) + '. Season ' + data.season.replace('-', '–') + '.';
+    var through = fmtDate(data.data.through, { month: 'long', day: 'numeric' }) + '. Season ' + data.season.replace('-', '–') + '.';
+    document.getElementById('stamp').textContent = isNaN(new Date(data.generated_at).getTime())
+      ? 'Box scores through ' + through
+      : 'Updated ' + fmtStamp(data.generated_at) + ', with box scores through ' + through;
   }
 
   function fail(err) {

@@ -84,6 +84,9 @@ async function load({ latest, backtest, search = '', now = NOW } = {}) {
       return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(v)) };
     },
   });
+  // Numbers formatted without a named locale come out in German too (the page's numbers use this realm's Number).
+  vm.runInContext(`{ const f = Number.prototype.toLocaleString;
+    Number.prototype.toLocaleString = function (locale, opts) { return f.call(this, locale ?? 'de-DE', opts); }; }`, ctx);
   vm.runInContext(SRC, ctx);
   for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
   return { ids, fetched, errors, text: id => text(ids[id]) };
@@ -111,7 +114,7 @@ const latest = (over = {}) => ({
   ...over,
 });
 const SEASON = { equine_market: { accuracy: 0.68, brier: 0.2 }, market: { accuracy: 0.69, brier: 0.199 } };
-const backtest = { winner: { seasons: [{ season: 2025, ...SEASON }, { season: 2026, ...SEASON }], reliability: [{ predicted: 0.3, observed: 0.31, n: 300 }] } };
+const backtest = { winner: { seasons: [{ season: 2025, ...SEASON }, { season: 2026, ...SEASON }], reliability: [{ predicted: 0.3, observed: 0.31, n: 1234 }] } };
 const hours = h => new Date(Date.parse(NOW) - h * 3600e3).toISOString();
 const cards = page => findAll(page.ids.slate, hasClass('game'));
 
@@ -229,6 +232,21 @@ test('tip times and the Updated stamp are US Eastern with " ET" in any viewer ti
   } finally {
     if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
   }
+});
+
+test('a missing or invalid generated_at leaves the update time out of the stamp', async () => {
+  for (const generated_at of [undefined, 'not a date']) {
+    const p = await load({ latest: latest({ generated_at }) });
+    assert.equal(p.text('stamp'), 'Box scores through December 19. Season 2026\u201327.', String(generated_at));
+  }
+});
+
+test('counts in the text use US digit grouping in any browser locale', async () => {
+  const p = await load({ latest: latest(), backtest });
+  assert.match(p.text('method'), /18,527 games and 393,858 player appearances/);
+  assert.match(p.text('method'), /retrained every morning on 18,000 games/);
+  const points = findAll(p.ids.backtest, n => (n.attrs['aria-label'] || '').startsWith('Predicted '));
+  assert.deepEqual(points.map(n => n.attrs['aria-label']), ['Predicted 30%, home team won 31% of 1,234 games']);
 });
 
 test('a game without a finite win probability shows "No pick yet" and no bar', async () => {

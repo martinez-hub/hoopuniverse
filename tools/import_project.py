@@ -6,7 +6,8 @@ Copies the entry page and the listed files from <source_dir> to
 site/projects/<slug>/, applies the exact once-only text replacements from the
 config, then adds a slim site bar (a <nav> landmark), a footer, the shared
 shell stylesheet, the config's "description" as the page's one meta
-description, and the site's theme line, which sets data-theme on <html> from
+description (a config may leave it out only when the page has exactly one
+meta description of its own, which is then kept), and the site's theme line, which sets data-theme on <html> from
 the visitor's saved choice or the OS preference. A config with "shell_theme"
 ("dark" or "light") gets that data-theme fixed on <html> and no theme line,
 for a page drawn in one theme only. The source folder is only read from the
@@ -69,7 +70,7 @@ def bad_files_entries(files) -> list[str]:
 
 def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
     desc = cfg.get("description")
-    if not isinstance(desc, str) or not desc.strip():
+    if "description" in cfg and (not isinstance(desc, str) or not desc.strip()):
         raise ImportError_("description must be a non-empty string (it becomes the page's meta description)")
     theme = cfg.get("shell_theme")
     if theme is not None and theme not in SHELL_THEMES:
@@ -104,15 +105,22 @@ def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
                 raise ImportError_(f"replacement must occur exactly once, found {n}: {rep['old'][:60]!r}")
             html = html.replace(rep["old"], rep["new"], 1)
         masked = _mask(html)
-    # One meta description: the first existing tag is replaced where it stands, any others are dropped;
-    # with none, the tag goes into the injected head below.
-    desc_tag = '<meta name="description" content="' + escape(desc, quote=False).replace('"', "&quot;") + '">'
+    # One meta description. With a config description, the first existing tag is replaced where it stands,
+    # any others are dropped, and with none the tag goes into the injected head below. Without one, the
+    # page must carry exactly one meta description of its own, which is kept as it is.
     found = list(META_DESC.finditer(masked))
-    for m in reversed(found[1:]):
-        html = html[:m.start()] + html[m.end():]
-    if found:
-        html = html[:found[0].start()] + desc_tag + html[found[0].end():]
-        masked = _mask(html)
+    if desc is None:
+        if len(found) != 1:
+            raise ImportError_(f"no description in the config and the page has {len(found)} meta descriptions "
+                               "(needs exactly one)")
+        desc_tag = ""
+    else:
+        desc_tag = '<meta name="description" content="' + escape(desc, quote=False).replace('"', "&quot;") + '">'
+        for m in reversed(found[1:]):
+            html = html[:m.start()] + html[m.end():]
+        if found:
+            html = html[:found[0].start()] + desc_tag + html[found[0].end():]
+            masked = _mask(html)
     # Positions are recomputed after the edits above, from the masked text.
     head_m = re.search(r"</head\s*>", masked, re.I)
     body_m = re.search(r"<body\b[^>]*>", masked, re.I)

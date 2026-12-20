@@ -214,6 +214,11 @@ class ImportTest(unittest.TestCase):
             for sel in (".hu-bar a", ".hu-bar a:hover", ".hu-bar a:focus-visible", ".hu-foot a"):
                 with self.subTest(scope=scope, sel=sel):
                     self.assertRegex(text, re.escape(f"{scope} {sel}") + r"[,{][^}]*color:#")
+        # The accent rule for "All projects" must outrank ".hu-bar a" (0,1,1), which sets the plain text colour.
+        self.assertRegex(css, r"(?m)^\.hu-bar a\.hu-bar-link[,{][^}]*color:#c2410c")
+        for scope, text in ((':root[data-theme="dark"]', css), (':root:not([data-theme="light"])', media)):
+            with self.subTest(scope=scope, sel=".hu-bar a.hu-bar-link"):
+                self.assertRegex(text, re.escape(f"{scope} .hu-bar a.hu-bar-link") + r"[,{][^}]*color:#fb923c")
 
     def test_one_meta_description_from_the_config(self):
         self.assertEqual(self.run_import(description='Shots & "zones" <since 1997>.'), 0)
@@ -241,17 +246,38 @@ class ImportTest(unittest.TestCase):
         self.assertIn(code, html)
         self.assertIn('<meta name="description" content="A demo page.">', html[:html.index("</head>")])
 
+    def import_with_description(self, desc):
+        c = {"slug": "demo", "entry": "page.html", "files": ["data"], "title": "Demo page", "description": desc}
+        if desc == "missing":
+            del c["description"]
+        self.cfg_path.write_text(json.dumps(c), encoding="utf-8")
+        argv = ["import_project.py", str(self.cfg_path), str(self.src), "--site", str(self.site)]
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            return import_project.main(argv)
+
+    def test_missing_description_keeps_the_pages_own(self):
+        own = "<meta content=\"The page's own words.\" name=\"description\">"
+        (self.src / "page.html").write_text(PAGE.replace("</title>", "</title>" + own), encoding="utf-8")
+        self.assertEqual(self.import_with_description("missing"), 0)
+        html = self.page()
+        self.assertIn("</title>" + own, html)
+        self.assertEqual(html.lower().count("description"), 1)
+
     def test_missing_or_empty_description_refused(self):
-        for desc in ("missing", None, "", "  ", 5):
-            with self.subTest(desc=desc):
-                c = {"slug": "demo", "entry": "page.html", "files": ["data"], "title": "Demo page", "description": desc}
-                if desc == "missing":
-                    del c["description"]
-                self.cfg_path.write_text(json.dumps(c), encoding="utf-8")
-                argv = ["import_project.py", str(self.cfg_path), str(self.src), "--site", str(self.site)]
-                with contextlib.redirect_stderr(io.StringIO()):
-                    self.assertEqual(import_project.main(argv), 1)
-                self.assertEqual(list((self.site / "projects").iterdir()), [])
+        one = '<meta name="description" content="own">'
+        in_code = "<script>var m = '" + one + "';</script>"
+        cases = (
+            ("no description", PAGE, ("missing", None, "", "  ", 5)),
+            ("one only inside a script", PAGE.replace("<h1>", in_code + "<h1>"), ("missing",)),
+            ("one description", PAGE.replace("</title>", "</title>" + one), (None, "", "  ", 5)),
+            ("two descriptions", PAGE.replace("</title>", "</title>" + one + one), ("missing",)),
+        )
+        for label, page, descs in cases:
+            (self.src / "page.html").write_text(page, encoding="utf-8")
+            for desc in descs:
+                with self.subTest(page=label, desc=desc):
+                    self.assertEqual(self.import_with_description(desc), 1)
+                    self.assertEqual(list((self.site / "projects").iterdir()), [])
 
 
 if __name__ == "__main__":

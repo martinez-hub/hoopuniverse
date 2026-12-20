@@ -50,7 +50,7 @@ const text = n => n.textContent.replace(/\s+/g, ' ').trim();
 
 // Runs predictions.js once and waits for its fetches to settle. A file value is the JSON body, a number an HTTP
 // status, an Error a rejected fetch; a file left out is a 404.
-async function load({ latest, backtest, search = '', now = NOW } = {}) {
+async function load({ latest, backtest, search = '', now = NOW, page = PAGE, origin = new URL(PAGE).origin, prelude = '' } = {}) {
   const ids = {};
   for (const id of ['nba', 'stamp', 'slate', 'record', 'results', 'backtest', 'method']) ids[id] = node(id === 'stamp' ? 'p' : 'div');
   ids.stamp._text = 'Loading the latest predictions.';   // as in predictions/index.html
@@ -71,7 +71,7 @@ async function load({ latest, backtest, search = '', now = NOW } = {}) {
       getElementById: id => ids[id] || null, createElement: node, createElementNS: (ns, tag) => node(tag),
       createTextNode: t => { const x = node('#text'); x._text = String(t); return x; }, body: node('body'),
     },
-    location: { search, href: PAGE + search, origin: new URL(PAGE).origin },
+    location: { search, href: page + search, origin },
     URL, URLSearchParams, Date: FixedDate,
     window: { innerWidth: 1280, scrollX: 0, scrollY: 0 },
     requestAnimationFrame: () => 0,
@@ -87,6 +87,7 @@ async function load({ latest, backtest, search = '', now = NOW } = {}) {
   // Numbers formatted without a named locale come out in German too (the page's numbers use this realm's Number).
   vm.runInContext(`{ const f = Number.prototype.toLocaleString;
     Number.prototype.toLocaleString = function (locale, opts) { return f.call(this, locale ?? 'de-DE', opts); }; }`, ctx);
+  if (prelude) vm.runInContext(prelude, ctx);
   vm.runInContext(SRC, ctx);
   for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
   return { ids, fetched, errors, text: id => text(ids[id]) };
@@ -142,13 +143,16 @@ test('a latest.json without "results" still renders the stamp, the slate, the re
   assert.ok(p.errors.length >= 1, 'the failed section is logged');
 });
 
-test('a stamp that cannot be built is cleared and the slate still renders', async () => {
-  const data = latest();
-  delete data.season;
-  const p = await load({ latest: data, backtest });
-  assert.ok(!/Loading|could not be loaded|Cannot read/.test(p.text('stamp')), p.text('stamp'));
+test('a stamp with fields missing shows the parts it has, and the slate still renders', async () => {
+  const noSeason = latest();
+  delete noSeason.season;
+  let p = await load({ latest: noSeason, backtest });
+  assert.equal(p.text('stamp'), 'Updated Dec 20, 7:03 AM ET, with box scores through December 19.');
   assert.equal(cards(p).length, 2);
-  assert.ok(p.errors.length >= 1);
+  for (const data of [{ first_season: '2012-13', through: null }, undefined]) {
+    p = await load({ latest: latest({ data }) });
+    assert.equal(p.text('stamp'), 'Updated Dec 20, 7:03 AM ET. Season 2026\u201327.', JSON.stringify(data));
+  }
 });
 
 test('a failed latest.json fetch shows a fixed sentence and logs the error', async () => {
@@ -235,9 +239,10 @@ test('tip times and the Updated stamp are US Eastern with " ET" in any viewer ti
 });
 
 test('a missing or invalid generated_at leaves the update time out of the stamp', async () => {
-  for (const generated_at of [undefined, 'not a date']) {
+  for (const generated_at of [undefined, null, 'not a date', 0]) {
     const p = await load({ latest: latest({ generated_at }) });
     assert.equal(p.text('stamp'), 'Box scores through December 19. Season 2026\u201327.', String(generated_at));
+    assert.ok(!/picks are from/.test(p.text('slate')), String(generated_at));
   }
 });
 
@@ -272,4 +277,51 @@ test('game headings sit under the day headings, and the results column is headed
 test('calibration points keep their keyboard focus ring', () => {
   assert.ok(!/\.calib \.pt\s*\{[^}]*outline\s*:\s*none/.test(CSS), 'no rule removes the outline from every .calib .pt');
   assert.match(CSS, /\.pt:focus-visible[^{]*\{[^}]*outline\s*:\s*2px solid/);
+});
+
+test('one game that cannot be drawn leaves the other games on the slate', async () => {
+  const bad = game('2026-12-20', '2026-12-21T00:30:00Z');
+  delete bad.points;
+  const p = await load({ latest: latest({ games: [bad, game('2026-12-20', '2026-12-21T03:00:00Z')] }) });
+  assert.equal(cards(p).length, 1);
+  assert.match(p.text('slate'), /This game could not be shown right now\./);
+  assert.equal(p.errors.length, 1);
+});
+
+test('a missing tip time or result date prints nothing rather than "Invalid Date"', async () => {
+  for (const start of [null, 'not a time']) {
+    const data = latest({ games: [game('2026-12-20', '2026-12-21T00:30:00Z', { start })] });
+    data.results[0].date = null;
+    const p = await load({ latest: data });
+    assert.equal(cards(p).length, 1);
+    assert.ok(!/Invalid Date|\d:\d\d [AP]M/.test(p.text('slate')), p.text('slate'));
+    assert.ok(!/Invalid Date/.test(p.text('results')), p.text('results'));
+  }
+});
+
+test('a game without a win probability still shows its betting line', async () => {
+  const market = { p_market: 0.58, books: 2, spread: -3.5 };
+  const p = await load({ latest: latest({ games: [game('2026-12-20', '2026-12-21T00:30:00Z', { p_home: null, market })] }) });
+  assert.match(p.text('slate'), /No pick yet\./);
+  assert.match(p.text('slate'), /Betting line \(2 books\): LAL 58%/);
+});
+
+test('?data= is ignored on a page without an origin (file://)', async () => {
+  const page = 'file:///Users/x/site/predictions/index.html';
+  const p = await load({ latest: latest(), search: '?data=../data/', page, origin: 'null' });
+  assert.equal(p.fetched[0], DATA + 'latest.json');
+});
+
+test('the ET date does not depend on the en-CA date pattern', async () => {
+  // Some ICU versions have formatted en-CA dates as M/D/YYYY.
+  const prelude = `{ const F = Intl.DateTimeFormat;
+    Intl.DateTimeFormat = function (loc, o) {
+      const d = new F(loc, o);
+      if (loc === 'en-CA') Object.defineProperty(d, 'format', { value: () => '12/20/2026' });
+      return d;
+    };
+    Intl.DateTimeFormat.prototype = F.prototype; }`;
+  const data = latest({ games: [game('2026-12-19', '2026-12-20T00:30:00Z'), game('2026-12-20', '2026-12-21T00:30:00Z')] });
+  const p = await load({ latest: data, prelude });
+  assert.equal(cards(p).length, 1);
 });

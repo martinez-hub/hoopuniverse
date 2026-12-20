@@ -11,7 +11,7 @@
     var q = new URLSearchParams(location.search).get('data');
     if (q) {
       var u = new URL(q, location.href);
-      if (u.origin === location.origin) DATA = u.origin + u.pathname.replace(/\/?$/, '/');
+      if (u.origin === location.origin && u.origin !== 'null') DATA = u.origin + u.pathname.replace(/\/?$/, '/');
     }
   } catch (e) {}
   var REPO = 'https://github.com/martinez-hub/nbaPredicts';
@@ -52,21 +52,31 @@
   }
   function round(x) { return x == null ? '–' : String(Math.round(x)); }
   function range(lo, hi) { return lo == null || hi == null ? '' : Math.round(lo) + '–' + Math.round(hi); }
-  // US Eastern calendar date of a Date, as YYYY-MM-DD (the en-CA date format).
+  // US Eastern calendar date of a Date, as YYYY-MM-DD, built from parts so no locale's date pattern matters.
+  var ET_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
   function etDate(d) {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    var p = {};
+    ET_DAY.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  // A timestamp string as a Date, or null when it is missing or not a date (new Date(null) would be 1970).
+  function parseTime(v) {
+    var d = typeof v === 'string' && v ? new Date(v) : null;
+    return d && !isNaN(d.getTime()) ? d : null;
   }
   function fmtDate(iso, opts) {
     // iso is an ET calendar date (YYYY-MM-DD); pin it to noon UTC so no
-    // viewer time zone shifts it to a neighbouring day.
+    // viewer time zone shifts it to a neighbouring day. Anything else prints nothing.
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
     return new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', Object.assign({ timeZone: 'UTC' }, opts));
   }
   // Times are US Eastern, like the ET dates the games are grouped under.
   function fmtTime(iso) {
-    return new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
+    var d = parseTime(iso);
+    return d ? d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : '';
   }
-  function fmtStamp(iso) {
-    return new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
+  function fmtStamp(d) {
+    return d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
   }
   function team(data, id) {
     return data.teams[id] || { abbr: id, name: id, short: id };
@@ -98,8 +108,9 @@
 
   // ---------------------------------------------------------------- slate
   function strip(data, g) {
-    if (!Number.isFinite(g.p_home)) return el('div', { class: 'strip-wrap' }, el('p', { class: 'strip-none' }, 'No pick yet.'));
     var home = team(data, g.home), away = team(data, g.away);
+    var mkt = marketLine(home, away, g);
+    if (!Number.isFinite(g.p_home)) return el('div', { class: 'strip-wrap' }, el('p', { class: 'strip-none' }, 'No pick yet.'), mkt);
     var pa = 1 - g.p_home;
     var fav = g.p_home >= 0.5 ? 'home' : 'away';
     var bar = el('div', {
@@ -118,6 +129,10 @@
       el('span', { class: fav === 'away' ? 'fav' : '' }, away.abbr + ' ' + pct(pa)),
       el('span', { class: fav === 'home' ? 'fav' : '' }, pct(g.p_home) + ' ' + home.abbr)
     );
+    return el('div', { class: 'strip-wrap' }, bar, labels, mkt);
+  }
+
+  function marketLine(home, away, g) {
     var mkt = null;
     if (g.market && g.market.p_market != null) {
       var mfav = g.market.p_market >= 0.5 ? home : away;
@@ -129,7 +144,7 @@
     } else if (g.uses_line === false) {
       mkt = el('p', { class: 'strip-mkt' }, 'No betting line posted yet; this is the model from team form alone.');
     }
-    return el('div', { class: 'strip-wrap' }, bar, labels, mkt);
+    return mkt;
   }
 
   function playerTable(data, rows, tid) {
@@ -210,9 +225,9 @@
     var box = document.getElementById('slate');
     box.textContent = '';
     var now = new Date();
-    var made = new Date(data.generated_at);
+    var made = parseTime(data.generated_at);
     // The pipeline publishes every morning, so a file this old means at least one update did not run.
-    if (now - made > 36 * 3600e3) {
+    if (made && now - made > 36 * 3600e3) {
       box.appendChild(el('p', { class: 'nba-note' },
         'These picks are from ' + fmtDate(etDate(made), { month: 'long', day: 'numeric' }) + '; today\u2019s update has not run yet.'));
     }
@@ -232,7 +247,14 @@
     });
     order.forEach(function (d) {
       var list = el('div', { class: 'day-games' });
-      byDate[d].forEach(function (g) { list.appendChild(gameCard(data, g)); });
+      byDate[d].forEach(function (g) {
+        try {
+          list.appendChild(gameCard(data, g));
+        } catch (e) {
+          console.error('predictions: game ' + g.game_id + ':', e);
+          list.appendChild(el('p', { class: 'nba-empty' }, 'This game could not be shown right now.'));
+        }
+      });
       box.appendChild(el('div', { class: 'day' },
         el('h3', { class: 'day-date' },
           fmtDate(d, { weekday: 'long' }), el('br'), fmtDate(d, { month: 'long', day: 'numeric' })),
@@ -458,12 +480,15 @@
   }
 
   // ---------------------------------------------------------------- load
-  // Without a valid generated_at the update time is left out rather than printed as "Invalid Date".
+  // Each piece of the stamp (update time, box-score date, season) is shown only when its field is valid.
   function renderStamp(data) {
-    var through = fmtDate(data.data.through, { month: 'long', day: 'numeric' }) + '. Season ' + data.season.replace('-', '–') + '.';
-    document.getElementById('stamp').textContent = isNaN(new Date(data.generated_at).getTime())
-      ? 'Box scores through ' + through
-      : 'Updated ' + fmtStamp(data.generated_at) + ', with box scores through ' + through;
+    var made = parseTime(data.generated_at);
+    var through = fmtDate(data.data && data.data.through, { month: 'long', day: 'numeric' });
+    var text = made ? 'Updated ' + fmtStamp(made) : '';
+    if (through) text += (text ? ', with box scores through ' : 'Box scores through ') + through;
+    if (text) text += '.';
+    if (typeof data.season === 'string') text += (text ? ' ' : '') + 'Season ' + data.season.replace('-', '–') + '.';
+    document.getElementById('stamp').textContent = text;
   }
 
   function fail(err) {

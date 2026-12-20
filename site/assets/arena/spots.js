@@ -39,15 +39,16 @@ const WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDA
 // The jumbotron's text from lib.nextSlate()'s output: a title ("TONIGHT" when the slate is today's, else its
 // weekday) and one line per game, "OKC 62% · OKC at CHA 7:00 PM" ("no pick yet · ..." for a game without a win
 // chance), at most maxGames lines. Canvas text, so no escaping; each team name is cut to 26 characters.
-// opts.fmtTime(isoStart) formats the tip time (left off when absent); opts.today is today's US Eastern date,
-// YYYY-MM-DD.
+// opts.fmtTime(isoStart) formats the tip time (left off when absent or when it gives ''); opts.today is today's
+// US Eastern date, YYYY-MM-DD.
 export function boardLines(slate, maxGames, opts = {}) {
   const games = (slate && slate.games) || [];
   if (!games.length) return { title: 'NO GAMES', lines: [] };
   const n = Number.isFinite(maxGames) ? Math.max(0, Math.floor(maxGames)) : games.length;
   const title = slate.date === opts.today ? 'TONIGHT' : WEEKDAYS[new Date(slate.date + 'T12:00:00Z').getUTCDay()];
   const lines = games.slice(0, n).map(g => {
-    const time = opts.fmtTime ? ' ' + opts.fmtTime(g.start) : '';
+    const tip = opts.fmtTime ? opts.fmtTime(g.start) : '';
+    const time = tip ? ' ' + tip : '';
     const pick = g.prob == null ? 'no pick yet' : `${truncate(g.fav)} ${Math.round(g.prob * 100)}%`;
     return `${pick} · ${truncate(g.away)} at ${truncate(g.home)}${time}`;
   });

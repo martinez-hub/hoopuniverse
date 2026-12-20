@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { UNAVAILABLE, groupPreviews, previewsHTML, loadPreviews, fmtTip, fmtDay } from '../site/assets/previews.js';
-import * as lib from '../site/assets/lib.js';
+import { UNAVAILABLE, groupPreviews, previewsHTML, loadPreviews } from '../site/assets/previews.js';
+import { fmtTip, fmtDay } from '../site/assets/lib.js';
 
 const G = (date, id, tip, extra = {}) => ({
   date, id, away: 'LAC', home: 'MIA', away_name: 'Clippers', home_name: 'Heat', tip_utc: tip,
@@ -21,11 +21,6 @@ test('fmtTip gives the US Eastern tip time; fmtDay the weekday and date', () => 
   assert.equal(fmtTip('2026-12-19T00:00:00Z'), '7:00 PM ET');
   assert.equal(fmtTip('2026-12-19T01:30:00Z'), '8:30 PM ET');
   assert.equal(fmtDay('2026-12-18'), 'Friday, December 18');
-});
-
-test('fmtTip and fmtDay are lib.js\'s, so every page formats tip times the same way', () => {
-  assert.equal(fmtTip, lib.fmtTip);
-  assert.equal(fmtDay, lib.fmtDay);
 });
 
 test('groupPreviews: newest date first, games by tip then id, each linking to its 3D page', () => {

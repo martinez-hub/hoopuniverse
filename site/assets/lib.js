@@ -21,9 +21,10 @@ export function etDate(d) {
   return `${p.year}-${p.month}-${p.day}`;
 }
 
-// "7:00 PM ET" from a UTC ISO time.
+// "7:00 PM ET" from a UTC ISO time; '' when it is not a valid timestamp string (new Date(null) would be 1970).
 export function fmtTip(iso) {
-  return new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
+  const d = typeof iso === 'string' && iso ? new Date(iso) : null;
+  return d && !isNaN(d.getTime()) ? d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : '';
 }
 
 // "Friday, December 18" from YYYY-MM-DD (the ET date the games are played on).

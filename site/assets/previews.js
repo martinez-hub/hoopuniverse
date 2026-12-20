@@ -2,8 +2,6 @@
 // The list comes from previews/manifest.json, written by the deploy; it never carries an outcome or a probability.
 import { escapeHTML, fmtTip, fmtDay } from './lib.js';
 
-export { fmtTip, fmtDay };
-
 export const UNAVAILABLE = 'Game Previews are unavailable for now.';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

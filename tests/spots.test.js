@@ -92,6 +92,10 @@ test('boardLines says "no pick yet" for a game without a probability', () => {
   assert.deepEqual(boardLines(s, 8, { fmtTime, today: '2026-12-18' }).lines, ['no pick yet · OKC at CHA T00', 'OKC 62% · OKC at CHA T01']);
 });
 
+test('boardLines leaves the time off when the formatter gives an empty string', () => {
+  assert.deepEqual(boardLines(slate('2026-12-18', 1), 8, { fmtTime: () => '', today: '2026-12-18' }).lines, ['OKC 62% · OKC at CHA']);
+});
+
 test('boardLines leaves the time off when no formatter is given', () => {
   assert.deepEqual(boardLines(slate('2026-12-18', 1), 8, { today: '2026-12-18' }).lines, ['OKC 62% · OKC at CHA']);
 });

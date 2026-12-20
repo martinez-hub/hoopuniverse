@@ -81,7 +81,8 @@ function showList(offerArena, label) {
     endTour(false);
     $('arena-slow').hidden = true;
     A.focus = null;
-    glideTo(null, () => { if (A.motion) startIdle(false); }, true);
+    // the camera only once the arena is built: a build that failed part-way has set A but not its controls
+    if (phase === 'ready') glideTo(null, () => { if (A.motion) startIdle(false); }, true);
   }
   body.dataset.arena = 'list';
   const offer = $('arena-offer');
@@ -722,7 +723,8 @@ function wireScene() {
   $('arena-card-close').addEventListener('click', e => goHome(e.detail === 0));
   $('arena-home-btn').addEventListener('click', e => goHome(e.detail === 0));
   addEventListener('popstate', e => {   // Back or Forward between the whole arena and a spot
-    if (!A || phase !== 'ready') return;
+    // not while the plain list is shown: the arena comes back at the whole arena, as showList left it
+    if (!A || phase !== 'ready' || body.dataset.arena === 'list') return;
     const id = e.state && e.state.huSpot;
     if (id && spotById(id)) showSpot(id, false, false);
     else homeNow(A.homeFocus);

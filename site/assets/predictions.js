@@ -1,14 +1,18 @@
-// Hoop Universe predictions page (moved from the personal site 2026-12-18): renders the JSON that the nbaPredicts pipeline
-// publishes every morning to https://martinez-hub.github.io/nbaPredicts/data/.
+// Predictions page: renders the JSON the nbaPredicts pipeline publishes each morning to https://martinez-hub.github.io/nbaPredicts/data/.
 (function () {
   var root = document.getElementById('nba');
   if (!root) return;
 
-  // A same-origin path override (?data=/some/dir/) for local previews.
+  // A same-origin path override (?data=/some/dir/) for local previews. It is resolved against the page and kept only
+  // when it stays on this origin: URL parsing reads "/\host/" as "//host/", another site. The base stays absolute
+  // because a resolved path can itself start with "//" (from "/.//host/"), which fetch would read as another host.
   var DATA = 'https://martinez-hub.github.io/nbaPredicts/data/';
   try {
     var q = new URLSearchParams(location.search).get('data');
-    if (q && q.charAt(0) === '/' && q.charAt(1) !== '/') DATA = q.replace(/\/?$/, '/');
+    if (q) {
+      var u = new URL(q, location.href);
+      if (u.origin === location.origin) DATA = u.origin + u.pathname.replace(/\/?$/, '/');
+    }
   } catch (e) {}
   var REPO = 'https://github.com/martinez-hub/nbaPredicts';
 
@@ -48,23 +52,32 @@
   }
   function round(x) { return x == null ? '–' : String(Math.round(x)); }
   function range(lo, hi) { return lo == null || hi == null ? '' : Math.round(lo) + '–' + Math.round(hi); }
+  // US Eastern calendar date of a Date, as YYYY-MM-DD (the en-CA date format).
+  function etDate(d) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  }
   function fmtDate(iso, opts) {
     // iso is an ET calendar date (YYYY-MM-DD); pin it to noon UTC so no
     // viewer time zone shifts it to a neighbouring day.
-    return new Date(iso + 'T12:00:00Z').toLocaleDateString(undefined, Object.assign({ timeZone: 'UTC' }, opts));
+    return new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', Object.assign({ timeZone: 'UTC' }, opts));
   }
+  // Times are US Eastern, like the ET dates the games are grouped under.
   function fmtTime(iso) {
-    return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    return new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
   }
   function fmtStamp(iso) {
-    return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
   }
   function team(data, id) {
     return data.teams[id] || { abbr: id, name: id, short: id };
   }
   function getJSON(name) {
     return fetch(DATA + name, { cache: 'no-cache' }).then(function (r) {
-      if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
+      if (!r.ok) {
+        var err = new Error(name + ': HTTP ' + r.status);
+        err.status = r.status;
+        throw err;
+      }
       return r.json();
     });
   }
@@ -85,6 +98,7 @@
 
   // ---------------------------------------------------------------- slate
   function strip(data, g) {
+    if (!Number.isFinite(g.p_home)) return el('div', { class: 'strip-wrap' }, el('p', { class: 'strip-none' }, 'No pick yet.'));
     var home = team(data, g.home), away = team(data, g.away);
     var pa = 1 - g.p_home;
     var fav = g.p_home >= 0.5 ? 'home' : 'away';
@@ -156,7 +170,7 @@
     var ph = g.points.home, pa = g.points.away;
     var card = el('article', { class: 'game' },
       el('header', { class: 'g-head' },
-        el('h3', { class: 'g-teams' }, away.short, el('span', { class: 'g-at' }, ' at '), home.short),
+        el('h4', { class: 'g-teams' }, away.short, el('span', { class: 'g-at' }, ' at '), home.short),
         el('time', { datetime: g.start }, fmtTime(g.start))
       ),
       strip(data, g)
@@ -195,14 +209,24 @@
   function renderSlate(data) {
     var box = document.getElementById('slate');
     box.textContent = '';
-    if (!data.games.length) {
+    var now = new Date();
+    var made = new Date(data.generated_at);
+    // The pipeline publishes every morning, so a file this old means at least one update did not run.
+    if (now - made > 36 * 3600e3) {
+      box.appendChild(el('p', { class: 'nba-note' },
+        'These picks are from ' + fmtDate(etDate(made), { month: 'long', day: 'numeric' }) + '; today\u2019s update has not run yet.'));
+    }
+    // A game stays in the file until the next update replaces it, so drop the ones whose ET date has passed.
+    var today = etDate(now);
+    var games = data.games.filter(function (g) { return g.date >= today; });
+    if (!games.length) {
       box.appendChild(el('p', { class: 'nba-empty' },
-        'No games in the next three days. The next slate shows up here after the morning update.'));
+        'No games in the next three days. New picks appear after the morning update.'));
       return;
     }
     var byDate = {};
     var order = [];
-    data.games.forEach(function (g) {
+    games.forEach(function (g) {
       if (!byDate[g.date]) { byDate[g.date] = []; order.push(g.date); }
       byDate[g.date].push(g);
     });
@@ -264,7 +288,9 @@
       items.forEach(function (it) { dl.appendChild(el('dt', null, it[0])); dl.appendChild(el('dd', null, it[1])); });
       box.appendChild(dl);
     }
+  }
 
+  function renderResults(data) {
     var res = document.getElementById('results');
     res.textContent = '';
     if (!data.results.length) return;
@@ -286,7 +312,7 @@
       el('thead', null, el('tr', null,
         el('th', { scope: 'col' }, 'Date'), el('th', { scope: 'col' }, 'Final'),
         el('th', { scope: 'col' }, 'Model pick'), el('th', { scope: 'col' }, 'Projected score'),
-        el('th', { scope: 'col' }, 'Pick'))),
+        el('th', { scope: 'col' }, 'Result'))),
       body)));
   }
 
@@ -431,23 +457,45 @@
   }
 
   // ---------------------------------------------------------------- load
-  function fail(err) {
-    document.getElementById('stamp').textContent =
-      'The predictions could not be loaded (' + err.message + '). Reload the page, or check back after the next update.';
-    document.getElementById('slate').textContent = '';
-  }
-
-  getJSON('latest.json').then(function (data) {
+  function renderStamp(data) {
     document.getElementById('stamp').textContent =
       'Updated ' + fmtStamp(data.generated_at) + ', with box scores through ' +
       fmtDate(data.data.through, { month: 'long', day: 'numeric' }) + '. Season ' + data.season.replace('-', '–') + '.';
-    renderSlate(data);
-    renderRecord(data);
-    renderMethod(data);
-  }).catch(fail);
+  }
 
-  getJSON('backtest.json').then(renderBacktest).catch(function () {
-    document.getElementById('backtest').appendChild(el('p', { class: 'nba-empty' },
-      'The backtest results are not published yet. They are recomputed every Monday.'));
+  function fail(err) {
+    console.error('predictions: latest.json:', err);
+    document.getElementById('stamp').textContent =
+      'The predictions could not be loaded right now. Reload the page, or check back after the next update.';
+    document.getElementById('slate').textContent = '';
+  }
+
+  // Each part renders on its own, so a field missing from one part leaves the others on the page. A part that
+  // throws is logged and its box is cleared (the stamp) or replaced by a short note.
+  var PARTS = [['stamp', renderStamp], ['slate', renderSlate], ['record', renderRecord], ['results', renderResults], ['method', renderMethod]];
+
+  getJSON('latest.json').then(function (data) {
+    PARTS.forEach(function (part) {
+      try {
+        part[1](data);
+      } catch (e) {
+        console.error('predictions: ' + part[0] + ':', e);
+        var box = document.getElementById(part[0]);
+        box.textContent = '';
+        if (part[0] !== 'stamp') box.appendChild(el('p', { class: 'nba-empty' }, 'This part could not be shown right now.'));
+      }
+    });
+  }, fail);
+
+  // A 404 means no backtest has been published; anything else (network, bad JSON, a render error) is logged.
+  getJSON('backtest.json').then(renderBacktest).catch(function (err) {
+    var box = document.getElementById('backtest');
+    box.textContent = '';
+    if (err && err.status === 404) {
+      box.appendChild(el('p', { class: 'nba-empty' }, 'The backtest results are not published yet. They are recomputed every Monday.'));
+      return;
+    }
+    console.error('predictions: backtest:', err);
+    box.appendChild(el('p', { class: 'nba-empty' }, 'The backtest results could not be shown right now.'));
   });
 })();

@@ -819,7 +819,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
   // ---------- self-test (?selftest=1&spot=pid:season,...): drives the real controls, writes JSON into #selftest
   var q = location.search + '&' + location.hash.replace('#', '&');
   if (/[?&]selftest=1/.test(q)) {
-    console.log('SELFTEST-CANARY');   // lets the A3 driver confirm it can see console output at all
+    console.log('SELFTEST-CANARY');   // lets run_a3.py confirm it can see console output at all
     var spotArg = (q.match(/[?&]spot=([0-9:,]+)/) || [])[1] || '';
     var spots = spotArg ? spotArg.split(',').map(function (x) { var a = x.split(':'); return { pid: a[0], season: +a[1] }; }) : [];
     var res = { seasons: [], spots: [], errors: PAGE_ERRORS, done: false };

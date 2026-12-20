@@ -4,9 +4,14 @@ Usage: python3 tools/import_project.py imports/<slug>.json <source_dir> [--site 
 
 Copies the entry page and the listed files from <source_dir> to
 site/projects/<slug>/, applies the exact once-only text replacements from the
-config, then adds a slim site bar, a footer and the shared shell stylesheet.
-The source folder is only read from the command line and is never written
-into the repo. Prints one "sha256 <hash> <path>" line per copied data file.
+config, then adds a slim site bar (a <nav> landmark), a footer, the shared
+shell stylesheet, the config's "description" as the page's one meta
+description, and the site's theme line, which sets data-theme on <html> from
+the visitor's saved choice or the OS preference. A config with "shell_theme"
+("dark" or "light") gets that data-theme fixed on <html> and no theme line,
+for a page drawn in one theme only. The source folder is only read from the
+command line and is never written into the repo. Prints one
+"sha256 <hash> <path>" line per copied data file.
 Exits 1 on any error, and then leaves site/projects/<slug>/ as it was. The
 slug is lowercase letters, digits and hyphens, starting with a letter or
 digit, and each "files" entry is a relative path with no ".." part, so
@@ -108,7 +113,7 @@ def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
     if found:
         html = html[:found[0].start()] + desc_tag + html[found[0].end():]
         masked = _mask(html)
-    # Positions are recomputed after replacements, from the masked text.
+    # Positions are recomputed after the edits above, from the masked text.
     head_m = re.search(r"</head\s*>", masked, re.I)
     body_m = re.search(r"<body\b[^>]*>", masked, re.I)
     end_m = re.search(r"</body\s*>", masked, re.I)

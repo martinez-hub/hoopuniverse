@@ -2,7 +2,7 @@
   {
     "slug": "predictions",
     "title": "Predictions",
-    "blurb": "Who wins every NBA game, by how much, and each rotation player's line. Retrained every morning.",
+    "blurb": "Who wins every NBA game, by how much, and each rotation player's line. Retrained at every update, several times a day.",
     "href": "predictions/",
     "status": "live",
     "added": "2026-10-27",

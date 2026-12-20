@@ -32,7 +32,7 @@
   </div>
 </nav>
 
-<main class="wrap" id="nba">
+<main class="wrap" id="nba" tabindex="-1">
   <h1 class="page-title">NBA predictions</h1>
   <p class="lead">Who wins tonight, by how much, and what each rotation player puts up. Win probabilities come from a neural network with a Gaussian-process head, which also says when a matchup is unlike the games it learned from; scores and stat lines come from Google's <a href="https://github.com/google-research/timesfm" target="_blank">TimesFM</a> forecasting model. The win model retrains at every update on every box score since 2012; TimesFM reads each team's and player's recent games, and its output head is re-tuned at every update when that beats the released model.</p>
   <p class="nba-stamp" id="stamp" aria-live="polite">Loading the latest predictions.</p>

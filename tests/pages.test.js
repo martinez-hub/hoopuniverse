@@ -65,7 +65,18 @@ test('every main page starts with a skip link to its <main>', () => {
     const id = attr(mains[0][0], 'id');
     assert.ok(id, `${rel}: <main> has no id`);
     assert.equal(attr(first[1], 'href'), '#' + id, rel);
+    // tabindex="-1" makes <main> focusable, so the skip link moves keyboard focus there (older Safari needs it)
+    assert.equal(attr(mains[0][0], 'tabindex'), '-1', rel);
+    // the skip link passes the nav and nothing else: <main> starts right after it
+    assert.match(html, /<\/nav>\s*<main\b/, `${rel}: something sits between the nav and <main>`);
   }
+});
+
+test('on home the skip link lands on the arena: <main> holds the arena and the list below it', () => {
+  const html = read('index.html');
+  const open = html.indexOf('<main'), arena = html.indexOf('id="arena-wrap"'), list = html.indexOf('id="slate"'), close = html.indexOf('</main>');
+  assert.ok(open !== -1 && open < arena && arena < list && list < close, JSON.stringify({ open, arena, list, close }));
+  assert.equal(own('main').flex, '1', 'with the list inside it, <main> is what grows to push the footer down');
 });
 
 test('the theme toggle\'s accessible name contains its visible label', () => {
@@ -81,14 +92,16 @@ test('the main pages keep their CSS in stylesheets, not in <style> blocks', () =
   for (const rel of Object.keys(PAGES)) assert.doesNotMatch(read(rel), /<style\b/i, rel);
 });
 
-test('the about and predictions pages make no "every morning" claim: the models update several times a day', () => {
-  for (const rel of ['about/index.html', 'predictions/index.html']) assert.doesNotMatch(read(rel), /\b(every|each) morning\b/i, rel);
+test('about, predictions and the project list make no "every morning" claim: the models update several times a day', () => {
+  for (const rel of ['about/index.html', 'predictions/index.html', 'projects.json']) assert.doesNotMatch(read(rel), /\b(every|each) morning\b/i, rel);
 });
 
-test('the about page lists what the site has', () => {
+test('the about page\'s lead names every live project in projects.json', () => {
   const lead = read('about/index.html').match(/<p class="lead">([^<]*)<\/p>/);
-  assert.equal(lead && lead[1], 'A home for basketball projects built from public data: daily NBA predictions, simulated Game Previews, '
-    + 'and projects on shots, Elo history, the draft, the WNBA and Kobe Bryant.');
+  assert.ok(lead);
+  const live = JSON.parse(read('projects.json')).filter(p => p.status === 'live');
+  assert.ok(live.length >= 6);
+  for (const p of live) assert.match(lead[1], new RegExp(`\\b${p.slug}\\b`, 'i'), p.slug);
 });
 
 // ------------------------------------------------------------------ hu.css
@@ -171,6 +184,8 @@ test('hu.css: the skip link sits off screen until it has focus, then shows above
   assert.ok(px(focused.left) >= 0, focused.left);
   assert.ok(Number(focused['z-index']) > Number(own('.nav')['z-index']));
   assert.equal(focused.background, 'var(--bg)');
+  // the skip target is a container, not a control: focus on it is not outlined (on home it holds the whole arena)
+  assert.equal(own('main:focus').outline, 'none');
 });
 
 test('hu.css: the tour chip and Whole arena share one rule, with the same look as before, and both have a hover', () => {
@@ -211,6 +226,12 @@ test('hu.css: every page\'s nav collapses into the burger at one width, wide eno
   assert.equal(menu.position, 'absolute');
   assert.equal(menu.display, 'none');
   assert.equal(own('.nav-menu.open', media).display, 'flex');
+});
+
+test('hu.js closes the menu at the same width hu.css collapses the nav', () => {
+  const m = read('assets/hu.js').match(/matchMedia\('\(max-width: ?(\d+)px\)'\)/);
+  assert.ok(m, 'hu.js watches no max-width query');
+  assert.equal(Number(m[1]), collapse().width);
 });
 
 test('hu.css: a jump to <main> (the skip link, Plain list) lands below the sticky nav, at both nav heights', () => {

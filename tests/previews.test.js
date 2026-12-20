@@ -104,6 +104,38 @@ test('loadPreviews warns once when a manifest loads but is rejected, and still s
   }
 });
 
+test('groupPreviews reports how many games it kept, of how many, and why it rejected the manifest', () => {
+  const bad = G('2026-12-18', '../x', '2026-12-19T00:00:00Z');
+  const rejected = { kept: 0, total: 0, reason: 'not a schema 1 manifest' };
+  const cases = [
+    [manifest, { kept: 4, total: 4, reason: '' }],
+    [{ schema: 1, games: [] }, { kept: 0, total: 0, reason: '' }],
+    [{ schema: 1, games: [bad, manifest.games[0]] }, { kept: 1, total: 2, reason: '' }],
+    [{ schema: 1, games: [bad, bad] }, { kept: 0, total: 2, reason: '0 of 2 games kept' }],
+    [{ schema: 2, games: manifest.games }, rejected],
+    [{ schema: 1, games: 'x' }, rejected],
+    [null, rejected],
+  ];
+  for (const [m, want] of cases) {
+    const report = {};
+    const groups = groupPreviews(m, report);
+    assert.deepEqual(report, want, JSON.stringify(m));
+    assert.equal(groups.reduce((n, d) => n + d.games.length, 0), want.kept);
+  }
+});
+
+test('loadPreviews logs an error, and shows the unavailable state, when showing a fetched manifest throws', async () => {
+  for (const E of [TypeError, SyntaxError]) {
+    const game = { ...manifest.games[0] };
+    Object.defineProperty(game, 'date', { get() { throw new E('a bug while reading the game'); }, enumerable: true });
+    const [html, calls] = await quiet(() => loadPreviews(ok({ schema: 1, games: [game] })));
+    assert.match(html, /unavailable for now/);
+    assert.equal(calls.length, 1, JSON.stringify(calls));
+    assert.equal(calls[0][0], 'error', E.name);
+    assert.match(String(calls[0][1]), /^previews: /);
+  }
+});
+
 test('loadPreviews stays quiet when some games are left out but others show', async () => {
   const [html, calls] = await quiet(() => loadPreviews(ok({ schema: 1, games: [G('2026-12-18', '../x', '2026-12-19T00:00:00Z'), manifest.games[0]] })));
   assert.equal((html.match(/class="card pv-card"/g) || []).length, 1);

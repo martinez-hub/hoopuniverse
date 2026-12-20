@@ -76,7 +76,13 @@ const webgl = hasWebGL2();
 function showList(offerArena, label) {
   wantArena = false;
   stopLoop();
-  if (A) { closeCard(); endTour(false); $('arena-slow').hidden = true; }
+  if (A) {   // the arena comes back at the whole arena, with no card, tour or glide left over
+    closeCard();
+    endTour(false);
+    $('arena-slow').hidden = true;
+    A.focus = null;
+    glideTo(null, () => { if (A.motion) startIdle(false); }, true);
+  }
   body.dataset.arena = 'list';
   const offer = $('arena-offer');
   if (offer) {
@@ -491,7 +497,8 @@ function presetFor(id) {
   return { pos, target, high: target.y > 30, view: d, fov };
 }
 
-function glideTo(id, done) {
+// instant: jump there with no glide (as under reduced motion).
+function glideTo(id, done, instant) {
   const to = presetFor(id), c = A.controls;
   c.enabled = false; A.idle = null;
   c.maxPolarAngle = Math.PI * (to.high ? 0.64 : 0.47);
@@ -500,7 +507,7 @@ function glideTo(id, done) {
   if (!id) A.dragged = false;   // heading home: the visitor's own look-around is over
   const finish = () => { A.glide = null; c.enabled = true; c.update(); if (done) done(); };
   const there = A.camera.position.distanceTo(to.pos) < 0.5 && c.target.distanceTo(to.target) < 0.5;
-  if (!A.motion || there) {
+  if (instant || !A.motion || there) {
     A.camera.position.copy(to.pos); c.target.copy(to.target); A.camera.lookAt(c.target);
     A.camera.fov = to.fov; A.camera.updateProjectionMatrix();
     finish();
@@ -644,7 +651,7 @@ function tourNext(viaKeyboard) {
   if (A.tour < 0) return;
   if (A.tour >= A.stops.length - 1) { endTour(false); goHome(viaKeyboard); return; }   // Done: back to the whole arena
   A.tour += 1;
-  closeCard(false);
+  A.card = null;   // data-card stays set, so the chips stay hidden between stops; closeCard resets it on any exit
   tourStep(viaKeyboard);
 }
 function endTour(keepCard) {

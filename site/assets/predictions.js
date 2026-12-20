@@ -231,9 +231,14 @@
       box.appendChild(el('p', { class: 'nba-note' },
         'These picks are from ' + fmtDate(etDate(made), { month: 'long', day: 'numeric' }) + '; today\u2019s update has not run yet.'));
     }
-    // A game stays in the file until the next update replaces it, so drop the ones whose ET date has passed.
+    // A game stays in the file until the next update replaces it, so drop the ones whose ET date has passed and the
+    // ones that tipped off more than 3 hours ago (they are over). A tip time that does not parse is kept.
     var today = etDate(now);
-    var games = data.games.filter(function (g) { return g.date >= today; });
+    var over = now.getTime() - 3 * 3600e3;
+    var games = data.games.filter(function (g) {
+      var tip = parseTime(g.start);
+      return g.date >= today && !(tip && tip.getTime() < over);
+    });
     if (!games.length) {
       box.appendChild(el('p', { class: 'nba-empty' },
         'No games in the next three days. New picks appear after the morning update.'));

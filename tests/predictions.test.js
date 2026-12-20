@@ -191,6 +191,19 @@ test('games dated before today in US Eastern time are dropped', async () => {
   assert.equal(cards(late).length, 2);
 });
 
+test('games that tipped off more than 3 hours ago are dropped from the upcoming games', async () => {
+  // 11:30 PM ET on Sunday the 20th: the 7:00 PM game is over; the 8:30 PM game (exactly 3 h), a tip time that does
+  // not parse and Monday's game stay
+  const games = [game('2026-12-20', '2026-12-21T00:00:00Z'), game('2026-12-20', '2026-12-21T01:30:00Z'),
+    game('2026-12-20', 'not a time'), game('2026-12-21', '2026-12-22T03:30:00Z')];
+  const p = await load({ latest: latest({ games }), now: '2026-12-21T04:30:00Z' });
+  assert.equal(cards(p).length, 3);
+  assert.deepEqual(findAll(p.ids.slate, n => n.tag === 'time').map(text), ['8:30 PM ET', '', '10:30 PM ET']);
+  // once all of Sunday's games are over, the slate starts on Monday
+  const later = await load({ latest: latest({ games: games.slice(0, 2).concat(games.slice(3)) }), now: '2026-12-21T05:00:00Z' });
+  assert.deepEqual(findAll(later.ids.slate, hasClass('day-date')).map(text), ['Monday December 21']);
+});
+
 test('a latest.json over 36 hours old says today\'s update has not run yet', async () => {
   const stale = await load({ latest: latest({ generated_at: hours(37) }) });
   assert.equal(text(stale.ids.slate.children[0]), 'These picks are from December 18; today’s update has not run yet.');

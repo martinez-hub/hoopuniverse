@@ -221,10 +221,10 @@ async function midTourGlide(page) {
   assert.equal(page.state().glide, true);
 }
 
-test('Next on the tour closes the card state for the glide to the next stop', async () => {
+test('Next on the tour keeps the chips hidden during the glide to the next stop', async () => {
   await built({ search: '?tour=1&debug=1' }, async page => {
     await midTourGlide(page);
-    assert.deepEqual([page.el('arena-wrap').dataset.card, page.dofs.at(-1)], ['', 0]);
+    assert.deepEqual([page.el('arena-wrap').dataset.card, page.el('arena-card').hidden], ['1', true]);
   });
 });
 
@@ -247,10 +247,24 @@ for (const [name, exit] of Object.entries(TOUR_EXITS)) {
       const s = page.state();
       assert.deepEqual([s.card, s.tour, page.el('arena-wrap').dataset.card, page.dofs.at(-1), page.el('arena-card').hidden],
         [null, -1, '', 0, true]);
-      if (name !== 'Plain list and back') assert.equal(s.view, 'overview');   // the list keeps the camera where it was
+      assert.deepEqual([s.view, s.glide], ['overview', false]);
     });
   });
 }
+
+test('Plain list and back from an open card returns to the whole arena', async () => {
+  await built({}, async page => {
+    page.chip('floor').listeners.click({ detail: 1 });
+    await page.tick(1300);
+    assert.equal(page.state().card, 'floor');
+    page.el('arena-list-btn').listeners.click({ preventDefault() {} });
+    page.el('arena-offer-btn').listeners.click();
+    await page.settle();
+    await page.tick(100);
+    const s = page.state();
+    assert.deepEqual([s.view, s.card, s.glide, s.away, page.el('arena-home-btn').hidden], ['overview', null, false, false, true]);
+  });
+});
 
 // Tab to a spot's chip (it glides there), then Enter: its card opens with focus on Enter.
 async function openByKeyboard(page, spot) {

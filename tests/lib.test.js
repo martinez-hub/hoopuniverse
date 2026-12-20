@@ -90,6 +90,10 @@ test('fmtTip and fmtDay give the ET tip time and the weekday and date', () => {
   assert.equal(lib.fmtDay('2026-12-18'), 'Friday, December 18');
 });
 
+test('fmtTip gives an empty string for a tip time that is not a valid timestamp', () => {
+  for (const v of ['TBD', '', null, undefined, 0, '2026-13-45T99:00:00Z']) assert.equal(lib.fmtTip(v), '', String(v));
+});
+
 // Runs fn with globalThis.fetch replaced and a fresh document (a new page); returns the URLs fetched.
 async function withFetch(reply, fn) {
   const saved = { fetch: globalThis.fetch, document: globalThis.document };

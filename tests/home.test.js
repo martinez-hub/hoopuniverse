@@ -80,6 +80,20 @@ test('a game without a win probability says "no pick yet"', async () => {
   }
 });
 
+test('a tip time that does not parse leaves the time cell empty, not "Invalid Date"', async () => {
+  const games = [G('1', '2026-12-19', 'TBD'), G('2', '2026-12-19', '2026-12-20T01:00:00Z', 0.7, '4', '3')];
+  const page = await home({ files: { 'latest.json': { teams: TEAMS, games }, 'projects.json': [] } });
+  try {
+    await page.settle();
+    const html = page.els.slate.innerHTML;
+    assert.ok(!html.includes('Invalid'), html);
+    assert.match(html, /<span class="pick-time"><\/span>/);
+    assert.match(html, /<span class="pick-time">8:00 PM ET<\/span>/);
+  } finally {
+    page.restore();
+  }
+});
+
 test('games that tipped off more than 3 hours ago are left out of "Next games"', async () => {
   // 11:30 PM ET on Saturday the 19th: the 7 PM game is over, so the list is Sunday's
   const games = [G('1', '2026-12-19', '2026-12-20T00:00:00Z'), G('2', '2026-12-20', '2026-12-21T00:00:00Z', 0.7, '4', '3')];

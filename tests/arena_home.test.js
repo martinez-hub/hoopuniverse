@@ -21,8 +21,9 @@ const U = new Proxy(function () {}, {
 const HIDDEN = new Set(['arena-offer', 'arena-tour-chip', 'arena-home-btn', 'arena-card', 'arena-card-badge', 'arena-card-next', 'arena-slow']);
 const IN_WRAP = id => id.startsWith('arena-') && !['arena-wrap', 'arena-offer', 'arena-offer-btn', 'arena-list-btn'].includes(id);
 
-// now (optional): an ISO time the page's Date reads as the current time.
-function fakePage({ search = '', webgl = true, reducedMotion = false, files = null, now: clock = null } = {}) {
+// now (optional): an ISO time the page's Date reads as the current time. brokenControls: constructing the orbit
+// controls throws, so build() fails after it has set A.
+function fakePage({ search = '', webgl = true, reducedMotion = false, files = null, now: clock = null, brokenControls = false } = {}) {
   const g = globalThis;
   const saved = {};
   const set = (k, v) => { saved[k] = Object.getOwnPropertyDescriptor(g, k); Object.defineProperty(g, k, { value: v, configurable: true, writable: true }); };
@@ -98,7 +99,7 @@ function fakePage({ search = '', webgl = true, reducedMotion = false, files = nu
   set('requestAnimationFrame', fn => { frameQueue.push([++frameId, fn]); return frameId; });
   set('cancelAnimationFrame', id => { const i = frameQueue.findIndex(([k]) => k === id); if (i >= 0) frameQueue.splice(i, 1); });
   set('THREE', U);
-  set('THREE_ADDONS', U);
+  set('THREE_ADDONS', brokenControls ? { OrbitControls: function () { throw new Error('no controls in this test'); } } : U);
   set('R3A', new Proxy(U, { get: (t, k) => (k === 'frame' ? T => { frames.push(T); } : k === 'setDof' ? f => { dofs.push(f); } : U) }));
   set('fetch', async url => {
     const name = String(url).split('/').pop();
@@ -122,6 +123,7 @@ function fakePage({ search = '', webgl = true, reducedMotion = false, files = nu
     el, chip, doc, logs, frames, dofs, fetched, texts, settle, tick, restore, body: doc.body,
     state: () => (g.__huArena ? g.__huArena.state() : null),
     key: (key, activeElement = doc.activeElement) => { doc.activeElement = activeElement; docListeners.keydown({ key }); },
+    popstate: state => { histState = state; winListeners.popstate({ state }); },   // the browser's Back or Forward
   };
 }
 
@@ -340,6 +342,48 @@ test('the scoreboard leaves out games that tipped off more than 3 hours ago', as
     assert.ok(!page.texts.includes('TONIGHT'));
     assert.ok(page.texts.some(t => t.startsWith('MIA 70% · NYK at MIA')));
     assert.ok(!page.texts.some(t => t.includes('LAL at BOS')));
+  });
+});
+
+test('a build that fails part-way still falls back to the list with one console.warn', async () => {
+  const unhandled = [];
+  const onUnhandled = e => unhandled.push(e);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    await withPage({ files: ARENA_FILES, brokenControls: true }, async page => {
+      await page.tick(100);
+      assert.deepEqual([page.body.dataset.arena, page.logs.length, page.logs[0] && page.logs[0][0]], ['list', 1, 'warn']);
+    });
+    await new Promise(r => setImmediate(r));
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+  assert.deepEqual(unhandled, []);
+});
+
+for (const [name, state] of [['Back', null], ['Forward', { huSpot: 'floor' }]]) {
+  test(`${name} while the plain list is shown leaves the camera alone: the arena comes back whole`, async () => {
+    await built({}, async page => {
+      page.chip('floor').listeners.click({ detail: 1 });
+      await page.tick(1300);
+      page.el('arena-list-btn').listeners.click({ preventDefault() {} });
+      page.popstate(state);
+      await page.settle();
+      page.el('arena-offer-btn').listeners.click();
+      await page.settle();
+      await page.tick(100);
+      const s = page.state();
+      assert.deepEqual([s.view, s.card, s.glide], ['overview', null, false]);
+    });
+  });
+}
+
+test('a tip time that does not parse leaves the time off the scoreboard line', async () => {
+  const latest = { teams: {}, games: [{ game_id: '2', date: '2026-12-20', start: 'TBD', home: 'MIA', away: 'NYK', p_home: 0.7 }] };
+  await built({ files: { ...ARENA_FILES, 'latest.json': latest }, now: '2026-12-20T15:00:00Z' }, async page => {
+    await page.tick(100);
+    assert.ok(page.texts.includes('MIA 70% · NYK at MIA'), page.texts.join(' | '));
+    assert.ok(!page.texts.some(t => t.includes('Invalid')));
   });
 });
 

@@ -716,8 +716,10 @@ function wireScene() {
   canvas.addEventListener('pointerleave', () => { A.hover = null; canvas.style.cursor = ''; });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !A || phase !== 'ready' || body.dataset.arena !== 'ready') return;
-    const at = document.activeElement;   // only from the arena or the page itself, not from the nav or the list below
-    if (at && at !== body && !$('arena-wrap').contains(at)) return;
+    // Only from the arena or the page itself, not from the nav or a control in the list below. <main> counts as the
+    // page: it takes focus after the skip link or a click on its text (tabindex="-1").
+    const at = document.activeElement;
+    if (at && at !== body && at !== document.querySelector('main') && !$('arena-wrap').contains(at)) return;
     if (A.tour >= 0 || A.card || A.view !== OVERVIEW || A.dragged) goHome(true);
   });
   $('arena-card-close').addEventListener('click', e => goHome(e.detail === 0));

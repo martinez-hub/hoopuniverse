@@ -21,7 +21,7 @@ a{ color:var(--accent); }
 a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:4px; }
 .wrap{ width:100%; max-width:1080px; margin:0 auto; padding:2.5rem 2.5rem 4rem; flex:1; }
 main{ flex:1; scroll-margin-top:var(--nav-h); }   /* a jump to <main> (skip link, Plain list) stops below the sticky nav */
-main:focus{ outline:none; }   /* focusable (tabindex=-1) only as the skip link's target; on home it holds the whole arena */
+main:focus{ outline:none; }   /* tabindex=-1: the skip link and a click on its text focus it; on home it holds the whole arena */
 
 /* nav */
 .nav{ position:sticky; top:0; z-index:50; background:color-mix(in srgb,var(--bg) 88%,transparent);

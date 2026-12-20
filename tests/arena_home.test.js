@@ -320,6 +320,18 @@ test('Escape goes back to the whole arena only when focus is in the arena or on 
   });
 });
 
+test('Escape from <main> itself (focused by the skip link or a click in it) goes back to the whole arena, like the body', async () => {
+  await built({}, async page => {
+    page.chip('floor').listeners.click({ detail: 1 });
+    await page.tick(1300);
+    assert.equal(page.state().card, 'floor');
+    page.key('Escape', page.el('main'));
+    await page.settle();
+    await page.tick(1300);
+    assert.deepEqual([page.state().card, page.state().view], [null, 'overview']);
+  });
+});
+
 test('home.js and the arena share one fetch each of latest.json and projects.json', async () => {
   const latest = { teams: {}, games: [] };
   await withPage({ files: { ...ARENA_FILES, 'latest.json': latest }, search: '?debug=1', home: true }, async page => {

@@ -72,6 +72,14 @@ class RenderCheckArgsTest(unittest.TestCase):
                 self.assertNotEqual(code, 0, out)
                 self.assertIn("FAIL", out)
 
+    def test_preview_game_without_previews_fails(self):
+        for args in (["--preview-game", "2026-12-20/1"], ["home", "--preview-game", "2026-12-20/1"]):
+            with self.subTest(args):
+                code, out = self.run_main(*args, "--shots", str(self.shots))
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("FAIL --preview-game needs --previews", out)
+                self.assertFalse(self.shots.exists(), "refused before anything is set up")
+
     def test_named_shot_that_would_not_run_fails(self):
         for args in (["home", "preview_page"], ["about", "previews_fixture@1280"], ["about", "home_tour@390"]):
             with self.subTest(args):

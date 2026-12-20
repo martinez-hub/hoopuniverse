@@ -105,6 +105,38 @@ class CheckSiteTest(unittest.TestCase):
         (self.site / "404.html").write_text(f'<script src="{base}assets/missing.js"></script>', encoding="utf-8")
         self.assertTrue(any("missing.js" in p for p in check_site.problems(self.site)))
 
+    def test_404_link_is_decoded_and_must_stay_inside_the_site(self):
+        base = check_site.PAGES_BASE
+        (self.site.parent / "README.md").write_text("outside the site", encoding="utf-8")
+        (self.site / "assets").mkdir()
+        (self.site / "assets/my file.css").write_text("body{}", encoding="utf-8")
+        for href in (f"{base}../README.md", f"{base}assets/%2E%2E/%2E%2E/README.md"):
+            (self.site / "404.html").write_text(f'<a href="{href}">x</a>', encoding="utf-8")
+            with self.subTest(href):
+                self.assertTrue(any(href in p for p in check_site.problems(self.site)))
+        (self.site / "404.html").write_text(f'<link rel="stylesheet" href="{base}assets/my%20file.css">', encoding="utf-8")
+        self.assertEqual(check_site.problems(self.site), [])
+
+    def test_404_srcset_and_css_urls_are_checked(self):
+        base = check_site.PAGES_BASE
+        (self.site / "assets").mkdir()
+        for name in ("a.png", "b.png", "bg.png"):
+            (self.site / "assets" / name).write_bytes(b"png")
+        good = (f'<img src="{base}assets/a.png" srcset="{base}assets/a.png 1x, {base}assets/b.png 2x">'
+                f'<div style="background:url(\'{base}assets/bg.png\')"></div>'
+                f'<style>body{{background:url("{base}assets/bg.png")}} .x{{background:url(data:image/png;base64,AAAA)}}</style>')
+        (self.site / "404.html").write_text(good, encoding="utf-8")
+        self.assertEqual(check_site.problems(self.site), [])
+        bad = {"srcset": f'<img srcset="{base}assets/a.png 1x, assets/b.png 2x">',
+               "style attribute": '<div style="background:url(\'assets/bg.png\')"></div>',
+               "style block": "<style>body{background:url(/elsewhere/bg.png)}</style>"}
+        for why, page in bad.items():
+            (self.site / "404.html").write_text(page, encoding="utf-8")
+            with self.subTest(why):
+                found = check_site.problems(self.site)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith("404.html"), found)
+
     def test_real_404_matches_the_pages_base_and_fails_another(self):
         site = ROOT / "site"
         self.assertEqual(check_site.base_problems(site / "404.html", site), [])

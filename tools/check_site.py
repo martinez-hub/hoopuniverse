@@ -2,8 +2,9 @@
 
 Fails when a published text file carries local-only content (a local path, a
 "local copy only" note, the model library's name), when a required page is
-missing, when 404.html has a site link that does not start with PAGES_BASE and
-name a file in the site, or when projects.json is not a list of objects or a
+missing, when 404.html has a site link (href, src, srcset, or url(...) in a
+style attribute or <style> block) that does not start with PAGES_BASE and,
+percent-decoded, name a file inside the site, or when projects.json is not a list of objects or a
 project in it links to a page that does not exist or to a path that is not a
 relative path inside the site (absolute, with "..", or through a link out).
 
@@ -15,6 +16,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 TEXT_EXT = {".html", ".js", ".css", ".json", ".md", ".txt", ".svg", ".csv"}
 FORBIDDEN = [
@@ -29,23 +31,40 @@ REQUIRED = ("index.html", "about/index.html", "predictions/index.html", "404.htm
 # domain. 404.html is served for a missing path at any depth, so its links must be absolute and use this base.
 PAGES_BASE = "/hoopuniverse/"
 URL_ATTR = re.compile(r"""\b(?:href|src)\s*=\s*(["'])(.*?)\1""", re.I | re.S)
+SRCSET_ATTR = re.compile(r"""\b(?:image)?srcset\s*=\s*(["'])(.*?)\1""", re.I | re.S)
+STYLE_ATTR = re.compile(r"""\bstyle\s*=\s*(["'])(.*?)\1""", re.I | re.S)
+STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.I | re.S)
+CSS_URL = re.compile(r"""url\(\s*(["']?)(.*?)\1\s*\)""", re.I | re.S)
 OTHER_ORIGIN = re.compile(r"#|//|[A-Za-z][A-Za-z0-9+.-]*:")   # fragment, protocol-relative, or a scheme (https:, mailto:)
 
 
+def page_urls(html: str) -> list[str]:
+    """Every URL in a page: href and src values, each srcset candidate, and url(...) in style attributes and
+    <style> blocks."""
+    urls = [m.group(2) for m in URL_ATTR.finditer(html)]
+    for m in SRCSET_ATTR.finditer(html):
+        urls += [c.split()[0] for c in m.group(2).split(",") if c.split()]
+    for css in [m.group(2) for m in STYLE_ATTR.finditer(html)] + STYLE_BLOCK.findall(html):
+        urls += [m.group(2) for m in CSS_URL.finditer(css)]
+    return urls
+
+
 def base_problems(page: Path, site: Path, base: str = PAGES_BASE) -> list[str]:
-    """Links in page (served from any depth) that do not start with base or name no file in site."""
-    found = []
-    for m in URL_ATTR.finditer(page.read_text(encoding="utf-8", errors="replace")):
-        url = m.group(2)
+    """Links in page (served from any depth) that do not start with base, that point outside site once
+    percent-decoded and resolved, or that name no file in it."""
+    found, root = [], site.resolve()
+    for url in page_urls(page.read_text(encoding="utf-8", errors="replace")):
         if OTHER_ORIGIN.match(url):
             continue
         path = re.split(r"[?#]", url, 1)[0]
         if not path.startswith(base):
             found.append(f"{page.relative_to(site)}: {url!r} does not start with the Pages base {base}")
             continue
-        rel = path[len(base):]
-        target = site / rel / "index.html" if rel == "" or rel.endswith("/") else site / rel
-        if not target.is_file():
+        rel = unquote(path[len(base):])
+        target = (site / rel / "index.html" if rel == "" or rel.endswith("/") else site / rel).resolve()
+        if root not in target.parents:
+            found.append(f"{page.relative_to(site)}: {url!r} points outside the site")
+        elif not target.is_file():
             found.append(f"{page.relative_to(site)}: {url!r} names no page or file in the site")
     return found
 

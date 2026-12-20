@@ -1,12 +1,11 @@
 import contextlib
+import hashlib
 import io
 import json
-import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import import_project  # noqa: E402
@@ -63,14 +62,12 @@ class ImportTest(unittest.TestCase):
         self.assertEqual((out / "data" / "a.js").read_bytes(), b"var A=1;")
         self.assertEqual((out / "data" / "sub" / "b.js").read_bytes(), b"var B=2;")
 
-    def test_sha_lines_same(self):
-        import io, contextlib
+    def test_sha_lines_list_each_copied_file(self):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             self.assertEqual(self.run_import(), 0)
-        self.assertIn("sha256 same data/a.js", buf.getvalue())
-        self.assertIn("sha256 same data/sub/b.js", buf.getvalue())
-        self.assertNotIn("DIFF", buf.getvalue())
+        self.assertIn(f"sha256 {hashlib.sha256(b'var A=1;').hexdigest()} data/a.js", buf.getvalue())
+        self.assertIn(f"sha256 {hashlib.sha256(b'var B=2;').hexdigest()} data/sub/b.js", buf.getvalue())
 
     def test_replacement_applied_once(self):
         rep = [{"old": "alpha beta", "new": "gamma", "why": "test"}]
@@ -150,23 +147,22 @@ class ImportTest(unittest.TestCase):
                 self.assertEqual(self.run_import(slug=slug), 0)
                 self.assertTrue((self.site / "projects" / slug / "index.html").is_file())
 
-    def test_sha_diff_installs_nothing(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(self.run_import(), 0)
-        (self.src / "data" / "a.js").write_text("var A=2;", encoding="utf-8")
-        real = shutil.copyfile
+    def test_unsafe_files_entry_refused_before_any_copy(self):
+        root = Path(self.tmp.name)
+        (root / "secret.js").write_text("var S=1;", encoding="utf-8")
+        for files in (["data", "../secret.js"], ["data/../../secret.js"], [str(root / "secret.js")], [""], ["."], [5], "data"):
+            with self.subTest(files=files):
+                with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                    rc = self.run_import(files=files)
+                self.assertEqual(rc, 1)
+                self.assertFalse((self.site / "projects").exists() and any((self.site / "projects").iterdir()),
+                                 "nothing copied, no hu_import_ folder")
+                self.assertEqual(sorted(p.name for p in root.iterdir()), ["cfg.json", "secret.js", "site", "src"])
 
-        def corrupting_copy(s, d, **kw):
-            real(s, d, **kw)
-            if Path(d).name == "a.js":
-                Path(d).write_bytes(b"corrupted")
-        out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(import_project.shutil, "copyfile", corrupting_copy), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            self.assertEqual(self.run_import(), 1)
-        self.assertIn("sha256 DIFF data/a.js", out.getvalue())
-        self.assertEqual((self.site / "projects" / "demo" / "data" / "a.js").read_bytes(), b"var A=1;", "the earlier import stays")
-        self.assertEqual(sorted(p.name for p in (self.site / "projects").iterdir()), ["demo"], "no hu_import_ folder left")
+    def test_unexpected_error_leaves_no_temp_folder(self):
+        with self.assertRaises(TypeError), contextlib.redirect_stderr(io.StringIO()):
+            self.run_import(replacements=[{"old": 5, "new": "x", "why": "a number where text belongs"}])
+        self.assertEqual(list((self.site / "projects").glob("hu_import_*")), [])
 
     def test_failed_import_leaves_no_partial_folder_replacement_of_good_one(self):
         self.assertEqual(self.run_import(), 0)

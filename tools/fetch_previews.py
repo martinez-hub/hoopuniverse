@@ -3,13 +3,14 @@
 Reads manifest.json from the release, then for each listed game downloads <date>_<id>.tar.gz, checks its byte count
 and sha256, and unpacks it into site/previews/<date>/<id>/. A tarball is refused if it cannot be unpacked, if any
 member is not a plain file with a flat, safe name (no absolute path, no "..", no folder, no link) ending in one of
-the MEMBER extensions, if it has no index.html, or if a page or script carries anything tools/check_site.py
-forbids. site/previews/manifest.json then lists only the games that unpacked cleanly, with display fields only (no
-outcome can pass through).
+the MEMBER_EXT extensions, if it has no index.html, or if a member of a SCANNED_EXT type carries anything
+tools/check_site.py forbids. site/previews/manifest.json then lists only the games that unpacked cleanly, with
+display fields only (no outcome can pass through).
 
 A missing release, a network failure or a bad asset is logged and skipped, and each of these (and a run that
-fetches no game) is also printed as a GitHub Actions warning annotation. The script always exits 0, and with
-nothing fetched there is no manifest, so /previews/ says "unavailable for now".
+fetches fewer games than the manifest lists) is also printed as a GitHub Actions warning annotation. A manifest
+that lists no game is not a failure. The whole fetch stops after FETCH_BUDGET_S, skipping the games left. The
+script always exits 0, and with nothing fetched there is no manifest, so /previews/ says "unavailable for now".
 
 Usage: python3 tools/fetch_previews.py [site]
 Downloads go through `gh release download` (TRIES attempts of at most GH_TIMEOUT_S each; a missing release is not
@@ -52,10 +53,14 @@ PATTERNS = {
     "tip_utc": re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"),
     "sha256": re.compile(r"[0-9a-f]{64}"),
 }
-MEMBER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(?:html|js|json|css|png|jpg|jpeg|webp|svg|glb|bin|txt)")
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}")
+SCANNED_EXT = ("html", "js", "mjs", "json", "css", "svg", "txt", "gltf", "map")   # text: read by content_problems
+BINARY_EXT = ("png", "jpg", "jpeg", "webp", "ico", "glb", "bin", "woff", "woff2", "mp4", "webm", "mp3", "ogg", "wav")
+MEMBER_EXT = SCANNED_EXT + BINARY_EXT   # lowercase, as the publisher writes them
 TRIES = 3            # gh release download attempts per file
 RETRY_PAUSE_S = 10
 GH_TIMEOUT_S = 180   # per attempt; a game's tarball is at most MAX_ASSET_BYTES
+FETCH_BUDGET_S = 900   # the whole fetch; games not started by then are skipped
 
 
 class FetchError(Exception):
@@ -68,6 +73,10 @@ class NoRelease(FetchError):
 
 class BadAsset(Exception):
     """A tarball that must not be published."""
+
+
+class LocalError(Exception):
+    """Unpacking failed on this machine (disk full, permissions): a runner problem, not a problem with the asset."""
 
 
 def log(msg: str) -> None:
@@ -131,7 +140,8 @@ def safe_extract(data: bytes, dest: Path) -> list[str]:
     """Unpack a game's tarball into dest (a new folder), by hand and regular files only. Returns the file names.
 
     A gzip stream is decoded lazily, so a cut or corrupt file can fail at open, while listing or while reading a
-    member (tarfile, EOF, zlib or OS errors); every one of these is a BadAsset."""
+    member (tarfile, EOF, zlib or OS errors); every one of these is a BadAsset. The members are read into memory
+    (at most MAX_UNPACKED_BYTES) before anything is written, so an error writing dest is a LocalError."""
     try:
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
             members = tf.getmembers()
@@ -141,28 +151,40 @@ def safe_extract(data: bytes, dest: Path) -> list[str]:
             for m in members:
                 if not m.isreg():
                     raise BadAsset(f"member {m.name!r} is not a regular file")
-                if not MEMBER.fullmatch(m.name) or ".." in m.name:
-                    raise BadAsset(f"member name {m.name!r} is not a flat, safe file name with an allowed extension")
+                if not SAFE_NAME.fullmatch(m.name) or ".." in m.name:
+                    raise BadAsset(f"member name {m.name!r} is not a flat, safe file name")
+                ext = m.name.rpartition(".")[2] if "." in m.name else ""
+                if ext not in MEMBER_EXT:
+                    shown = repr("." + ext) if ext else "(none)"
+                    raise BadAsset(f"member {m.name!r} has extension {shown}, which is not allowed "
+                                   f"(allowed: {', '.join(MEMBER_EXT)})")
             if len(set(names)) != len(names):
                 raise BadAsset("duplicate member names")
             if "index.html" not in names:
                 raise BadAsset("no index.html")
             if sum(m.size for m in members) > MAX_UNPACKED_BYTES:
                 raise BadAsset(f"{sum(m.size for m in members)} bytes unpacked")
-            dest.mkdir(parents=True)
+            files = {}
             for m in members:
                 f = tf.extractfile(m)
-                (dest / m.name).write_bytes(f.read() if f else b"")
+                files[m.name] = f.read() if f else b""
     except (tarfile.TarError, EOFError, OSError, zlib.error) as err:
         raise BadAsset(f"could not be unpacked ({type(err).__name__}: {err})") from None
+    try:
+        dest.mkdir(parents=True)
+        for name, body in files.items():
+            (dest / name).write_bytes(body)
+    except OSError as err:
+        raise LocalError(f"could not write the unpacked files on this machine ({type(err).__name__}: {err}); "
+                         "not a problem with the asset") from None
     return names
 
 
 def content_problems(folder: Path) -> list[str]:
-    """What tools/check_site.py would refuse in these files."""
+    """What tools/check_site.py would refuse in these files (every SCANNED_EXT file is read as text)."""
     found = []
     for f in sorted(folder.iterdir()):
-        if f.suffix.lower() in check_site.TEXT_EXT:
+        if f.suffix[1:] in SCANNED_EXT:
             text = f.read_text(encoding="utf-8", errors="replace")
             for rx, what in check_site.FORBIDDEN:
                 if rx.search(text):
@@ -181,6 +203,7 @@ def clear_fetched(previews: Path) -> None:
 def fetch(site: Path, download: Callable[[str], bytes]) -> int:
     """Fetch every listed game into site/previews/. Returns how many unpacked cleanly."""
     previews = site / "previews"
+    stop_at = time.monotonic() + FETCH_BUDGET_S
     if not previews.is_dir():
         warn(f"{previews} is missing; nothing fetched")
         return 0
@@ -197,7 +220,10 @@ def fetch(site: Path, download: Callable[[str], bytes]) -> int:
         warn("manifest.json is not schema 1 with a games list")
         return 0
     ok, seen = [], set()
-    for g in man["games"]:
+    for i, g in enumerate(man["games"]):
+        if time.monotonic() >= stop_at:
+            warn(f"the {FETCH_BUDGET_S} s time budget is spent; skipped the {len(man['games']) - i} remaining listed games")
+            break
         why = entry_problem(g)
         if why:
             warn(f"skipped an entry: {why}")
@@ -211,7 +237,7 @@ def fetch(site: Path, download: Callable[[str], bytes]) -> int:
         try:
             names, size = fetch_game(previews, g, tmp, download)
         except Exception as err:   # BadAsset, FetchError or anything unexpected: skip this game, keep the others
-            why = str(err) if isinstance(err, (BadAsset, FetchError)) else f"{type(err).__name__}: {err}"
+            why = str(err) if isinstance(err, (BadAsset, FetchError, LocalError)) else f"{type(err).__name__}: {err}"
             warn(f"skipped {g['asset']}: {why}")
             shutil.rmtree(tmp, ignore_errors=True)
             continue
@@ -221,7 +247,7 @@ def fetch(site: Path, download: Callable[[str], bytes]) -> int:
         gen = man.get("generated") if isinstance(man.get("generated"), str) and re.fullmatch(r"[0-9TZ:.+-]{10,40}", man["generated"]) else None
         out = {"schema": 1, "generated": gen or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "games": ok}
         (previews / "manifest.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
-    (log if ok else warn)(f"{len(ok)} of {len(man['games'])} listed games fetched")
+    (warn if len(ok) < len(man["games"]) else log)(f"{len(ok)} of {len(man['games'])} listed games fetched")
     return len(ok)
 
 

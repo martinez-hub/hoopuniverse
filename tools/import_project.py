@@ -6,10 +6,11 @@ Copies the entry page and the listed files from <source_dir> to
 site/projects/<slug>/, applies the exact once-only text replacements from the
 config, then adds a slim site bar, a footer and the shared shell stylesheet.
 The source folder is only read from the command line and is never written
-into the repo. Prints one sha256 line per copied data file; exits 1 on any
-difference or error, and then leaves site/projects/<slug>/ as it was. The slug
-is lowercase letters, digits and hyphens, starting with a letter or digit, so
-the target is always one folder inside site/projects/.
+into the repo. Prints one "sha256 <hash> <path>" line per copied data file.
+Exits 1 on any error, and then leaves site/projects/<slug>/ as it was. The
+slug is lowercase letters, digits and hyphens, starting with a letter or
+digit, and each "files" entry is a relative path with no ".." part, so
+everything is written inside site/projects/<slug>/.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ import re
 import shutil
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 BAR = ('<div class="hu-bar"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" '
        'width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></div>')
@@ -44,7 +45,16 @@ def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, bool]]:
+def bad_files_entries(files) -> list[str]:
+    """The cfg["files"] entries that are not a relative path inside the folder: absolute, empty, "." or with "..".
+    The whole value is returned when it is not a list."""
+    if not isinstance(files, list):
+        return [repr(files)]
+    return [repr(f) for f in files if not isinstance(f, str) or PurePosixPath(f).is_absolute()
+            or not PurePosixPath(f).parts or ".." in PurePosixPath(f).parts]
+
+
+def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
     entry = src / cfg["entry"]
     if not entry.is_file():
         raise ImportError_(f"entry missing: {cfg['entry']}")
@@ -96,7 +106,7 @@ def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, bool]]:
         raise ImportError_("entry has more than one <title>")
     dest.mkdir(parents=True)
     (dest / "index.html").write_text(html, encoding="utf-8")
-    results: list[tuple[str, bool]] = []
+    results: list[tuple[str, str]] = []
     for item in cfg.get("files", []):
         s = src / item
         if not s.exists():
@@ -106,11 +116,11 @@ def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, bool]]:
                 rel = f.relative_to(src)
                 (dest / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, dest / rel)
-                results.append((rel.as_posix(), _sha(f) == _sha(dest / rel)))
+                results.append((rel.as_posix(), _sha(f)))
         else:
             (dest / item).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(s, dest / item)
-            results.append((Path(item).as_posix(), _sha(s) == _sha(dest / item)))
+            results.append((Path(item).as_posix(), _sha(s)))
     return results
 
 
@@ -129,29 +139,28 @@ def main(argv: list[str]) -> int:
     if not isinstance(slug, str) or not SLUG.fullmatch(slug):
         print(f"FAIL bad slug {slug!r}: use lowercase letters, digits and hyphens, starting with a letter or digit", file=sys.stderr)
         return 1
+    bad = bad_files_entries(cfg.get("files", []))
+    if bad:
+        print(f"FAIL files entries must be relative paths inside the source folder (no '..'): {', '.join(bad)}", file=sys.stderr)
+        return 1
     src = Path(args[1])
     final = site / "projects" / slug
     final.parent.mkdir(parents=True, exist_ok=True)
     tmp_root = Path(tempfile.mkdtemp(prefix="hu_import_", dir=final.parent))
     try:
-        results = build(cfg, src, tmp_root / "out")
-    except (ImportError_, KeyError, OSError) as err:
+        try:
+            results = build(cfg, src, tmp_root / "out")
+        except (ImportError_, KeyError, OSError) as err:
+            print("FAIL", err, file=sys.stderr)
+            return 1
+        for rel, sha in results:
+            print("sha256", sha, rel)
+        if final.exists():
+            shutil.rmtree(final)
+        (tmp_root / "out").rename(final)
+        return 0
+    finally:   # any error, expected or not, leaves no hu_import_* folder behind
         shutil.rmtree(tmp_root, ignore_errors=True)
-        print("FAIL", err, file=sys.stderr)
-        return 1
-    bad = 0
-    for rel, same in results:
-        print("sha256", "same" if same else "DIFF", rel)
-        bad += 0 if same else 1
-    if bad:
-        shutil.rmtree(tmp_root, ignore_errors=True)
-        print("FAIL", bad, "copied files differ from the source; nothing was installed", file=sys.stderr)
-        return 1
-    if final.exists():
-        shutil.rmtree(final)
-    (tmp_root / "out").rename(final)
-    shutil.rmtree(tmp_root, ignore_errors=True)
-    return 0
 
 
 if __name__ == "__main__":

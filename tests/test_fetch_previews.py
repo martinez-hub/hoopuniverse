@@ -234,7 +234,7 @@ class FetchPreviewsTest(unittest.TestCase):
 
     def test_member_extensions_are_allowlisted(self):
         bad = b"<p>" + b"/Us" + b"ers/someone/page.html</p>"   # a local path, split so this file has none
-        for name in ("page.htm", "page.xhtml", "app.mjs", "page.shtml", "README", "x.html.gz", "page.HTML"):
+        for name in ("page.htm", "page.xhtml", "app.cjs", "page.shtml", "README", "x.html.gz", "page.HTML"):
             data = tarball({"index.html": PAGE, name: bad})
             with self.subTest(name):
                 n, log = self.run_fetch([entry("2026-12-18", "1", data)], {"2026-12-18_1.tar.gz": data})
@@ -325,6 +325,83 @@ class FetchPreviewsTest(unittest.TestCase):
                 fp.gh_downloader("o/r")("2026-12-18_1.tar.gz")
         self.assertEqual(len(timeouts), 3, "a hung gh is retried")
         self.assertTrue(all(t is not None and t <= 180 for t in timeouts), timeouts)
+
+    def test_text_like_members_are_content_scanned_and_media_members_allowed(self):
+        bad = b"<p>" + b"/Us" + b"ers/someone/page.html</p>"   # a local path, split so this file has none
+        for ext in ("html", "js", "mjs", "json", "css", "svg", "txt", "gltf", "map"):
+            data = tarball({"index.html": PAGE, f"a.{ext}": bad})
+            with self.subTest(ext):
+                n, log = self.run_fetch([entry("2026-12-18", "1", data)], {"2026-12-18_1.tar.gz": data})
+                self.assertEqual(n, 0, log)
+                self.assertIn(f"a.{ext}: local file path", log)
+        for names in (("a.woff", "a.woff2", "a.ico", "a.mp4"), ("a.webm", "a.mp3", "a.ogg", "a.wav")):
+            data = tarball(dict({"index.html": PAGE}, **{k: b"\x00\x01binary" for k in names}))
+            with self.subTest(names):
+                n, log = self.run_fetch([entry("2026-12-18", "1", data)], {"2026-12-18_1.tar.gz": data})
+                self.assertEqual(n, 1, log)
+
+    def test_refused_member_warning_names_the_member_and_its_extension(self):
+        for name, ext in (("page.htm", "'.htm'"), ("README", "(none)"), ("page.HTML", "'.HTML'")):
+            data = tarball({"index.html": PAGE, name: b"x"})
+            with self.subTest(name):
+                n, log = self.run_fetch([entry("2026-12-18", "1", data)], {"2026-12-18_1.tar.gz": data})
+                warning = [ln for ln in log.splitlines() if ln.startswith(WARNING) and "skipped" in ln]
+                self.assertEqual(len(warning), 1, log)
+                self.assertIn(repr(name), warning[0])
+                self.assertIn(ext, warning[0])
+
+    def test_local_write_failure_is_not_a_bad_asset(self):
+        real = Path.write_bytes
+
+        def disk_full(path, data):
+            if ".tmp_2026-12-18_2" in str(path) or path.parent.name == "out":
+                raise OSError(28, "No space left on device")
+            return real(path, data)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(Path, "write_bytes", disk_full):
+            with self.assertRaises(Exception) as cm:
+                fp.safe_extract(tarball(GOOD), Path(tmp) / "out")
+        self.assertNotIsInstance(cm.exception, fp.BadAsset)
+        self.assertIn("this machine", str(cm.exception))
+        data = tarball(GOOD)
+        games = [entry("2026-12-18", i, data) for i in ("1", "2", "3")]
+        with mock.patch.object(Path, "write_bytes", disk_full):
+            n, log = self.run_fetch(games, {f"2026-12-18_{i}.tar.gz": data for i in ("1", "2", "3")})
+        self.assertEqual(n, 2, log)
+        self.assertEqual([g["id"] for g in self.manifest()["games"]], ["1", "3"])
+        skipped = [ln for ln in log.splitlines() if ln.startswith(WARNING) and "skipped 2026-12-18_2" in ln]
+        self.assertEqual(len(skipped), 1, log)
+        self.assertIn("this machine", skipped[0])
+        self.assertEqual(list((self.site / "previews").glob(".tmp_*")), [])
+
+    def test_fetch_stops_when_its_time_budget_is_spent(self):
+        data = tarball(GOOD)
+        games = [entry("2026-12-18", i, data) for i in ("1", "2", "3", "4")]
+        assets = {f"2026-12-18_{i}.tar.gz": data for i in ("1", "2", "3", "4")}
+        assets["manifest.json"] = json.dumps({"schema": 1, "games": games}).encode()
+        now = [1000.0]
+
+        def slow(name):   # every download takes 400 s of the fake clock
+            now[0] += 400
+            return assets[name]
+        out = io.StringIO()
+        with mock.patch("time.monotonic", lambda: now[0]), redirect_stdout(out):
+            n = fp.fetch(self.site, slow)
+        log = out.getvalue()
+        self.assertEqual(n, 2, log)
+        self.assertEqual([g["id"] for g in self.manifest()["games"]], ["1", "2"])
+        budget = [ln for ln in log.splitlines() if ln.startswith(WARNING) and "time budget" in ln]
+        self.assertEqual(len(budget), 1, log)
+        self.assertIn("2 remaining", budget[0])
+
+    def test_off_day_manifest_is_logged_not_warned(self):
+        n, log = self.run_fetch([], {})
+        self.assertEqual(n, 0)
+        self.assertIn("0 of 0 listed games fetched", log)
+        self.assertNotIn(WARNING, log)
+        data = tarball(GOOD)
+        n, log = self.run_fetch([entry("2026-12-18", "1", data), entry("2026-12-18", "2", data)], {"2026-12-18_1.tar.gz": data})
+        self.assertEqual(n, 1)
+        self.assertTrue(any(ln.startswith(WARNING) and "1 of 2 listed games fetched" in ln for ln in log.splitlines()), log)
 
     def test_main_always_exits_zero(self):
         def boom(name):

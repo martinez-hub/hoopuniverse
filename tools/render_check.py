@@ -391,7 +391,8 @@ def preview_checks(shots: Path, stage: Path, game: str | None, wanted) -> int:
 
 def parse_args(args: list[str]) -> tuple[set[str], Path | None, str | None, Path]:
     """(shot selection, --previews stage, --preview-game, --shots folder) from the command line. Raises ValueError for
-    an unknown option, an option without its value, or a name that is not a shot (name, or name@width)."""
+    an unknown option, an option without its value, --preview-game without --previews, or a name that is not a shot
+    (name, or name@width)."""
     args, only = list(args), set()
     stage = game = None
     shots = ROOT / "tmp/shots"
@@ -411,6 +412,8 @@ def parse_args(args: list[str]) -> tuple[set[str], Path | None, str | None, Path
             raise ValueError(f"unknown option {a}")
         else:
             only.add(a)   # shot names, or name@width for one width
+    if game is not None and stage is None:
+        raise ValueError("--preview-game needs --previews")
     names, widths = set(page_list().values()) | set(PREVIEW_SHOTS), {str(w) for w in WIDTHS}
     bad = sorted(a for a in only if a.partition("@")[0] not in names or ("@" in a and a.partition("@")[2] not in widths))
     if bad:

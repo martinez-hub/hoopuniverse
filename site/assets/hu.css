@@ -52,7 +52,7 @@ section{ margin-bottom:3.5rem; }
 .hero .page-title{ max-width:16ch; }
 .hero .page-title em{ font-style:normal; color:var(--accent); }
 
-/* home: tonight's picks */
+/* home: next games */
 .slate-day{ font-family:var(--font-mono); font-size:.8rem; color:var(--faint); font-weight:500; margin-bottom:.8rem; }
 .picks{ list-style:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:.8rem; }
 .pick{ display:grid; grid-template-columns:1fr auto; gap:.2rem .8rem; padding:.9rem 1rem; background:var(--surface);

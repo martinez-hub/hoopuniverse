@@ -75,19 +75,44 @@ const quiet = async fn => {
   try { return [await fn(), calls]; } finally { Object.assign(console, saved); }
 };
 
-test('loadPreviews never throws and logs nothing when the manifest is missing or unreadable', async () => {
+const ok = body => async () => ({ ok: true, status: 200, json: async () => body });
+
+test('loadPreviews never throws and logs nothing when there is no manifest or it has no games', async () => {
   const cases = [
     async () => ({ ok: false, status: 404, json: async () => ({}) }),
     async () => { throw new TypeError('network down'); },
-    async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } }),
-    async () => ({ ok: true, status: 200, json: async () => ({ schema: 1, games: [] }) }),
-    async () => ({ ok: true, status: 200, json: async () => null }),
+    async () => ({ ok: true, status: 200, json: async () => { throw new TypeError('connection lost while reading'); } }),
+    ok({ schema: 1, games: [] }),
   ];
   for (const f of cases) {
     const [html, calls] = await quiet(() => loadPreviews(f));
     assert.match(html, /unavailable for now/);
     assert.deepEqual(calls, []);
   }
+});
+
+test('loadPreviews warns once when a manifest loads but is rejected, and still shows the unavailable state', async () => {
+  const cases = [
+    ok({ schema: 2, games: [] }),
+    ok({ schema: 2, games: manifest.games }),
+    ok(null),
+    ok({ schema: 1, games: 'x' }),
+    ok({ schema: 1, games: [G('2026-12-18', '1', '2026-12-19T00:00:00.000Z'), G('2026-12-18', '../2', '2026-12-19T00:00:00Z')] }),
+    async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token < in JSON'); } }),
+  ];
+  for (const f of cases) {
+    const [html, calls] = await quiet(() => loadPreviews(f));
+    assert.match(html, /unavailable for now/);
+    assert.equal(calls.length, 1, JSON.stringify(calls));
+    assert.equal(calls[0][0], 'warn');
+    assert.match(String(calls[0][1]), /^previews: manifest rejected/);
+  }
+});
+
+test('loadPreviews stays quiet when some games are left out but others show', async () => {
+  const [html, calls] = await quiet(() => loadPreviews(ok({ schema: 1, games: [G('2026-12-18', '../x', '2026-12-19T00:00:00Z'), manifest.games[0]] })));
+  assert.equal((html.match(/class="card pv-card"/g) || []).length, 1);
+  assert.deepEqual(calls, []);
 });
 
 test('loadPreviews fetches manifest.json without the cache and renders it', async () => {

@@ -1,15 +1,15 @@
 /* Hoop Universe: design tokens and shared layout.
    Type: Bricolage Grotesque (display + body), IBM Plex Mono (numbers, labels). */
 *{ margin:0; padding:0; box-sizing:border-box; }
-html{ scroll-behavior:smooth; }
+@media (prefers-reduced-motion:no-preference){ html{ scroll-behavior:smooth; } }
 :root{ --font-display:'Bricolage Grotesque',system-ui,sans-serif; --font-body:'Bricolage Grotesque',system-ui,sans-serif;
   --font-mono:'IBM Plex Mono',ui-monospace,monospace; --radius:14px; }
-:root[data-theme="light"]{
+:root[data-theme="light"]{ color-scheme:light;
   --bg:#f7f3ec; --surface:#efe7d8; --surface-2:#e9dfcd;
   --text:#1b1712; --muted:#5d5447; --faint:#6b6152;
   --line:#dfd4c1; --accent:#c2410c; --accent-ink:#9a3412;
 }
-:root[data-theme="dark"]{
+:root[data-theme="dark"]{ color-scheme:dark;
   --bg:#121110; --surface:#1b1917; --surface-2:#221f1c;
   --text:#efe9df; --muted:#aaa093; --faint:#988e80;
   --line:#2e2a25; --accent:#fb923c; --accent-ink:#fdba74;
@@ -32,9 +32,12 @@ a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-
 .nav-menu a:hover, .nav-menu a.active{ color:var(--text); }
 .nav-menu a.active{ box-shadow:inset 0 -2px 0 var(--accent); }
 .toggle{ font-family:var(--font-mono); font-size:.75rem; background:none; border:1px solid var(--line); color:var(--muted);
-  border-radius:999px; padding:.25rem .7rem; cursor:pointer; }
-.nav-burger{ display:none; flex-direction:column; gap:4px; background:none; border:0; cursor:pointer; padding:.4rem; }
+  border-radius:999px; padding:.25rem .7rem; cursor:pointer; min-height:32px; }
+.nav-burger{ display:none; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:none; border:0; cursor:pointer;
+  padding:.4rem; min-width:44px; min-height:44px; }
 .nav-burger span{ width:20px; height:2px; background:var(--text); }
+.skip{ position:absolute; left:-999px; }
+.skip:focus{ left:1rem; top:.5rem; z-index:100; background:var(--bg); padding:.4rem .8rem; }
 
 /* type */
 .page-title{ font-family:var(--font-display); font-weight:800; font-size:clamp(2.2rem,5vw,3.4rem); letter-spacing:-.03em; line-height:1.05; margin-bottom:1rem; }
@@ -57,7 +60,7 @@ section{ margin-bottom:3.5rem; }
 .pick-teams{ font-family:var(--font-display); font-weight:700; font-size:1.1rem; }
 .pick-teams .at{ color:var(--faint); font-weight:400; font-size:.95rem; }
 .pick-time{ font-family:var(--font-mono); font-size:.75rem; color:var(--faint); align-self:center; }
-.pick-fav{ grid-column:1 / -1; font-family:var(--font-mono); font-size:.85rem; color:var(--accent); font-variant-numeric:tabular-nums; }
+.pick-fav{ grid-column:1 / -1; font-family:var(--font-mono); font-size:.85rem; color:var(--accent-ink); font-variant-numeric:tabular-nums; }
 .more{ margin-top:1rem; }
 .more a{ font-weight:600; text-decoration:none; }
 
@@ -71,6 +74,11 @@ section{ margin-bottom:3.5rem; }
 .badge{ align-self:flex-start; font-family:var(--font-mono); font-size:.68rem; letter-spacing:.08em; text-transform:uppercase;
   color:var(--accent-ink); border:1px solid var(--accent); border-radius:999px; padding:.05rem .55rem; }
 @media (prefers-reduced-motion:reduce){ .card{ transition:none; } .card:hover{ transform:none; } }
+
+/* game previews */
+.pv-day{ margin-bottom:2.5rem; }
+.pv-day .section-title{ font-size:1.2rem; }
+.pv-tip{ font-family:var(--font-mono); font-size:.8rem; color:var(--faint); font-variant-numeric:tabular-nums; }
 
 /* about */
 .prose p, .prose li{ font-size:1.08rem; max-width:70ch; }
@@ -96,7 +104,8 @@ footer{ border-top:1px solid var(--line); }
 /* home arena (assets/arena/arena-home.js). Hidden unless the script sets body data-arena to loading or ready;
    in list mode (and with no script at all) the page is the plain list. */
 .arena-btn{ margin-left:auto; margin-right:1.6rem; font-family:var(--font-mono); font-size:.75rem; color:var(--muted); text-decoration:none;
-  border:1px solid var(--line); border-radius:999px; padding:.25rem .7rem; white-space:nowrap; }
+  border:1px solid var(--line); border-radius:999px; padding:.25rem .7rem; white-space:nowrap; display:inline-flex; align-items:center; min-height:32px; }
+.arena-btn[hidden]{ display:none; }
 .arena-btn:hover{ color:var(--text); border-color:var(--accent); }
 body[data-arena="list"] .arena-btn{ color:var(--text); border-color:var(--accent); }
 .arena-wrap{ display:none; position:relative; isolation:isolate; overflow:hidden; background:#050608; min-height:340px;
@@ -109,11 +118,9 @@ body[data-arena="ready"] .arena-canvas{ opacity:1; }
 .arena-loading{ position:absolute; inset:0; display:grid; place-items:center; font-family:var(--font-mono); font-size:.75rem;
   letter-spacing:.12em; text-transform:uppercase; color:#8d8478; }
 body[data-arena="ready"] .arena-loading{ display:none; }
-.arena-tour-chip{ position:absolute; top:1rem; left:1rem; z-index:3; font:600 .85rem var(--font-body); color:#1b1712; background:#f2ece1;
+.arena-tour-chip, .arena-home-btn{ position:absolute; top:1rem; left:1rem; z-index:3; font:600 .85rem var(--font-body); color:#1b1712; background:#f2ece1;
   border:0; border-radius:999px; padding:.45rem .95rem; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.35); }
-.arena-home-btn{ position:absolute; top:1rem; left:1rem; z-index:3; font:600 .85rem var(--font-body); color:#1b1712; background:#f2ece1;
-  border:0; border-radius:999px; padding:.45rem .95rem; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.35); }
-.arena-home-btn:hover, .arena-home-btn:focus-visible{ background:#fff; }
+.arena-tour-chip:hover, .arena-tour-chip:focus-visible, .arena-home-btn:hover, .arena-home-btn:focus-visible{ background:#fff; }
 .arena-wrap:focus{ outline:none; }
 /* one chip per project along the bottom: the plain way to pick a spot (also the keyboard's Tab order) */
 .arena-spots{ position:absolute; left:0; right:0; bottom:1rem; z-index:3; list-style:none; margin:0; padding:0 1rem; display:flex;

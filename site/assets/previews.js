@@ -48,14 +48,27 @@ export function previewsHTML(groups) {
     '</div></section>').join('');
 }
 
-// The page's HTML for whatever manifest.json holds. Never throws and never logs: a missing or unreadable
-// manifest is the normal "no previews today" state.
+// Why a manifest that loaded gives no previews, or '' when it is just empty (a day with no games).
+function rejection(manifest) {
+  if (!manifest || typeof manifest !== 'object' || manifest.schema !== 1 || !Array.isArray(manifest.games)) return 'not a schema 1 manifest';
+  return manifest.games.length ? `0 of ${manifest.games.length} games kept` : '';
+}
+
+// The page's HTML for whatever manifest.json holds. Never throws; warns only when a manifest exists but is
+// rejected (not JSON, the wrong schema, or no usable game). A missing or unreachable manifest is the normal
+// "no previews today" state and stays quiet.
 export async function loadPreviews(fetchFn) {
   try {
     const r = await fetchFn('manifest.json', { cache: 'no-cache' });
     if (!r || !r.ok) return previewsHTML([]);
-    return previewsHTML(groupPreviews(await r.json()));
+    const manifest = await r.json();
+    const groups = groupPreviews(manifest);
+    const why = groups.length ? '' : rejection(manifest);
+    if (why) console.warn('previews: manifest rejected:', why);
+    return previewsHTML(groups);
   } catch (e) {
+    // Response.json() rejects with a SyntaxError when the body is not JSON; other errors are network failures.
+    if (e instanceof SyntaxError) console.warn('previews: manifest rejected: not JSON:', e.message);
     return previewsHTML([]);
   }
 }

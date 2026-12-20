@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="../assets/hu.css">
 </head>
 <body>
+<a class="skip" href="#content">Skip to content</a>
 <nav class="nav">
   <div class="nav-inner">
     <a class="brand" href="../"><img src="../assets/favicon.svg" alt="">Hoop Universe</a>
@@ -23,16 +24,17 @@
     <ul class="nav-menu" id="navMenu">
       <li><a href="../">Home</a></li>
       <li><a href="../predictions/">Predictions</a></li>
+      <li><a href="../previews/">Game Previews</a></li>
       <li><a href="./" class="active">About</a></li>
-      <li><button class="toggle" id="themeToggle" aria-label="Toggle theme">Dark</button></li>
+      <li><button class="toggle" id="themeToggle" aria-label="Switch to dark theme">Dark</button></li>
     </ul>
   </div>
 </nav>
 
-<main class="wrap prose">
+<main class="wrap prose" id="content">
   <p class="kicker">About</p>
   <h1 class="page-title">About Hoop Universe</h1>
-  <p class="lead">A home for basketball projects built from public data: daily NBA predictions now, and more projects as they are finished.</p>
+  <p class="lead">A home for basketball projects built from public data: daily NBA predictions, simulated Game Previews, and projects on shots, Elo history, the draft, the WNBA and Kobe Bryant.</p>
 
   <h2>How the predictions work</h2>
   <p>Every morning a model retrains on every NBA box score since 2012. Win probabilities come from a neural network with a Gaussian-process head. It also flags matchups that look unlike the games it learned from. Projected scores and player lines come from Google's TimesFM forecasting model. Each game is graded against the last prediction published before tip-off. The <a href="../predictions/">predictions page</a> shows the record and a walk-forward backtest.</p>

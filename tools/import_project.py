@@ -7,7 +7,9 @@ site/projects/<slug>/, applies the exact once-only text replacements from the
 config, then adds a slim site bar, a footer and the shared shell stylesheet.
 The source folder is only read from the command line and is never written
 into the repo. Prints one sha256 line per copied data file; exits 1 on any
-difference or error.
+difference or error, and then leaves site/projects/<slug>/ as it was. The slug
+is lowercase letters, digits and hyphens, starting with a letter or digit, so
+the target is always one folder inside site/projects/.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ FOOT = ('<div class="hu-foot">Hoop Universe · Not affiliated with the NBA or it
 HEAD_LINKS = ('<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">'
               '<link rel="stylesheet" href="../../assets/project-shell.css">')
 OPAQUE = re.compile(r"<script\b.*?</script\s*>|<style\b.*?</style\s*>|<!--.*?-->", re.I | re.S)
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
 class ImportError_(Exception):
@@ -122,8 +125,12 @@ def main(argv: list[str]) -> int:
         print("usage: import_project.py <config.json> <source_dir> [--site site]", file=sys.stderr)
         return 2
     cfg = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    slug = cfg.get("slug") if isinstance(cfg, dict) else None
+    if not isinstance(slug, str) or not SLUG.fullmatch(slug):
+        print(f"FAIL bad slug {slug!r}: use lowercase letters, digits and hyphens, starting with a letter or digit", file=sys.stderr)
+        return 1
     src = Path(args[1])
-    final = site / "projects" / cfg["slug"]
+    final = site / "projects" / slug
     final.parent.mkdir(parents=True, exist_ok=True)
     tmp_root = Path(tempfile.mkdtemp(prefix="hu_import_", dir=final.parent))
     try:
@@ -132,15 +139,19 @@ def main(argv: list[str]) -> int:
         shutil.rmtree(tmp_root, ignore_errors=True)
         print("FAIL", err, file=sys.stderr)
         return 1
-    if final.exists():
-        shutil.rmtree(final)
-    (tmp_root / "out").rename(final)
-    shutil.rmtree(tmp_root, ignore_errors=True)
     bad = 0
     for rel, same in results:
         print("sha256", "same" if same else "DIFF", rel)
         bad += 0 if same else 1
-    return 1 if bad else 0
+    if bad:
+        shutil.rmtree(tmp_root, ignore_errors=True)
+        print("FAIL", bad, "copied files differ from the source; nothing was installed", file=sys.stderr)
+        return 1
+    if final.exists():
+        shutil.rmtree(final)
+    (tmp_root / "out").rename(final)
+    shutil.rmtree(tmp_root, ignore_errors=True)
+    return 0
 
 
 if __name__ == "__main__":

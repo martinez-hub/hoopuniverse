@@ -7,7 +7,8 @@ and the closing line is there; others: their h1 text). 390 px: a
 390-wide same-origin iframe in a wrapper page; PASS only if the framed page's scrollWidth <= clientWidth (and, for
 the arena views, its data-arena is as expected). Arena views use viewport-sized windows (1280 x 800; a 390 x 844
 frame) and 20 s of virtual time; Chrome gets WebGL from SwiftShader (on the CPU).
-Serves site/ under /hoopuniverse/ on 127.0.0.1, so absolute 404 paths resolve. For every page and width:
+Serves site/ under check_site.PAGES_BASE (/hoopuniverse/) on 127.0.0.1, so absolute 404 paths resolve. For every
+page and width:
   - takes a screenshot to tmp/shots/<page>_<width>.png;
   - dumps the DOM and checks the page's marker text is present;
   - scans Chrome's stderr log for console errors and failed loads (IGNORED lists the only lines let through).
@@ -22,8 +23,9 @@ frame's top above the fold (900 px tall at 1280, 844 at 390), tracks movement lo
 and no request outside the local server; the frame's resource list and the server's request log are printed; the
 1280 screenshot is 1400 px tall, so it shows the frame's bottom strip and the stage caption). Nothing is written
 to site/. Without --previews those two are reported as SKIP.
-Exit 0 only if every page passes. Usage:
-  python tools/render_check.py [--previews STAGE [--preview-game DATE/ID]] [--shots DIR] [shot name ...]
+Exit 0 only if every page passes. An unknown option, an option without its value, a name that is not a shot, or a
+selection that checks no page is a FAIL before anything runs. Usage:
+  python tools/render_check.py [--previews STAGE [--preview-game DATE/ID]] [--shots DIR] [shot name[@1280|@390] ...]
 """
 from __future__ import annotations
 
@@ -42,9 +44,11 @@ import threading
 import time
 from pathlib import Path
 
+import check_site
 import fetch_previews
 
 ROOT = Path(__file__).resolve().parent.parent
+BASE = check_site.PAGES_BASE   # the URL path the local server serves site/ under, as GitHub Pages does
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 GL_FLAGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]   # WebGL in headless Chrome, rendered on the CPU
 CONSOLE_ERR = re.compile(r":CONSOLE|Uncaught|Failed to load resource|ERR_FILE_NOT_FOUND|net::ERR_")
@@ -53,7 +57,7 @@ IGNORED: list[tuple[re.Pattern, str]] = [   # (pattern, why) for console lines t
      "Chrome's GPU-driver performance notice under SwiftShader when the WebGL canvas is read back for the screenshot or "
      "the software compositor; it comes from the browser, not from page code, and is not an error"),
 ]
-FIXED = {  # url path under /hoopuniverse/ -> shot name
+FIXED = {  # url path under BASE -> shot name
     "": "home",
     "?list=1": "home_list",
     "?spot=floor": "home_spot",
@@ -63,8 +67,20 @@ FIXED = {  # url path under /hoopuniverse/ -> shot name
     "about/": "about",
     "nope/": "404",
 }
-FIXED_MARKERS = {"predictions": 'class="game', "about": "Not affiliated", "404": "Air ball."}
-PREVIEWS_UNAVAILABLE = "Game Previews are unavailable for now."   # /previews/ with no manifest (site/assets/previews.js)
+FIXED_MARKERS = {"about": "Not affiliated", "404": "Air ball."}
+
+
+def read_unavailable(js: Path) -> str:
+    """The text the Game Previews index shows with no manifest: previews.js's exported UNAVAILABLE string."""
+    m = re.search(r"""export const UNAVAILABLE = (['"])(.+?)\1;""", js.read_text(encoding="utf-8"))
+    if not m:
+        raise ValueError(f"{js}: no `export const UNAVAILABLE = '...';` line")
+    return m.group(2)
+
+
+PREVIEWS_UNAVAILABLE = read_unavailable(ROOT / "site/assets/previews.js")
+PREVIEW_SHOTS = ("previews_fixture", "preview_page")   # these two run only with --previews
+OPTIONS = ("--previews", "--preview-game", "--shots")   # each takes a value
 ARENA_EXPECT = {"home": "ready", "home_list": "list", "home_spot": "ready", "home_jerseys": "ready", "home_tour": "ready"}   # body data-arena
 ARENA_VIEWS = {"home", "home_spot", "home_jerseys", "home_tour"}   # viewport-sized windows and a phone-sized 390 frame
 SPOT_VIEWS = {"home_spot": "floor", "home_jerseys": "jerseys"}   # ?spot= views: the card that must be open
@@ -81,7 +97,7 @@ ELO_ROWS = {
 }
 FRAMES = {"/__frame__/": (2200, 6000), "/__phone__/": (844, 15000)}   # url prefix -> (iframe height, read delay ms)
 FRAME_HTML = (
-    '<!doctype html><body style="margin:0;background:#888"><iframe id=f src="/hoopuniverse/%(src)s" '
+    '<!doctype html><body style="margin:0;background:#888"><iframe id=f src="' + BASE + '%(src)s" '
     'style="width:390px;height:%(h)dpx;border:0;background:#fff"></iframe><pre id=o style="margin:0;background:#fff"></pre>'
     '<script>setTimeout(function(){var w=document.getElementById("f").contentDocument,d=w.documentElement;'
     'document.getElementById("o").textContent="SW="+d.scrollWidth+" CW="+d.clientWidth+" ARENA="+(w.body.getAttribute("data-arena")||"none");'
@@ -90,7 +106,7 @@ FRAME_HTML = (
 # Same-origin probe for a page that is checked from inside: /__probe__/<w>/<h>/<delay ms>/<path> frames it at w x h
 # and, after the delay, prints PROBE=<json> of what is in its DOM and every resource it loaded.
 PROBE_HTML = (
-    '<!doctype html><body style="margin:0;background:#888"><iframe id=f src="/hoopuniverse/%(src)s" '
+    '<!doctype html><body style="margin:0;background:#888"><iframe id=f src="' + BASE + '%(src)s" '
     'style="width:%(w)dpx;height:%(h)dpx;border:0;background:#fff"></iframe><pre id=o style="margin:0;background:#fff;white-space:pre-wrap"></pre>'
     '<script>setTimeout(function(){var o={};try{var f=document.getElementById("f"),w=f.contentWindow,d=f.contentDocument,'
     'q=function(s){var e=d.querySelector(s);return e?e.textContent.replace(/\\s+/g," ").trim():null;};'
@@ -132,17 +148,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.startswith("/__probe__/"):   # /__probe__/<w>/<h>/<delay>/<path>
             w, h, delay, src = self.path[len("/__probe__/"):].split("/", 3)
             return self.send_bytes((PROBE_HTML % {"src": src, "w": int(w), "h": int(h), "delay": int(delay)}).encode(), "text/html; charset=utf-8")
-        if self.overlay and self.path.split("?", 1)[0] == "/hoopuniverse/previews/manifest.json":
+        if self.overlay and self.path.split("?", 1)[0] == f"{BASE}previews/manifest.json":
             return self.send_bytes(self.overlay["manifest"], "application/json")
         for prefix, (height, delay) in FRAMES.items():
             if self.path.startswith(prefix):  # same-origin 390 px wrapper, built in memory (never written to site/)
-                body = (FRAME_HTML % {"src": self.path[len(prefix):], "h": height, "delay": delay}).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
+                body = FRAME_HTML % {"src": self.path[len(prefix):], "h": height, "delay": delay}
+                return self.send_bytes(body.encode(), "text/html; charset=utf-8")
         super().do_GET()
 
     def send_bytes(self, body: bytes, ctype: str):
@@ -154,8 +165,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         path = path.split("?", 1)[0]
-        if path.startswith("/hoopuniverse/"):
-            path = path[len("/hoopuniverse"):]
+        if path.startswith(BASE):
+            path = path[len(BASE) - 1:]
         if path.startswith("/previews/") and path not in ("/previews/", "/previews/index.html"):
             # fetched previews are never read from site/: only the fixture overlay serves them (else 404)
             rest = path[len("/previews/"):]
@@ -217,6 +228,11 @@ def marker_check(name: str, path: str, dom: str) -> tuple[bool, str]:
     if name in FIXED_MARKERS:
         m = FIXED_MARKERS[name]
         return m in dom, f"marker={'yes' if m in dom else 'NO'}"
+    if name == "predictions":   # the slate box holds game cards, or its empty state on a day with no games
+        m = re.search(r'<div[^>]*\sid="slate"[^>]*>(.*?)</section>', dom, re.S)
+        slate = m.group(1) if m else ""
+        cards, empty = 'class="game' in slate, 'class="nba-empty"' in slate
+        return cards or empty, f"slate={'games' if cards else 'empty state' if empty else 'NO'}"
     if name == "elo":
         tag = re.search(r'<p[^>]*id="render-status"[^>]*>', dom)
         ok_flag = bool(tag and 'data-ok="1"' in tag.group(0))
@@ -261,7 +277,8 @@ def run_chrome(args: list[str], timeout: int) -> tuple[int, str]:
 
 
 def console_errors(name: str, text: str) -> list[str]:
-    errors = [ln for ln in text.splitlines() if CONSOLE_ERR.search(ln) and "favicon" not in ln]
+    # Chrome asks for /favicon.ico on pages without an icon link (the frame wrappers); other icon errors count.
+    errors = [ln for ln in text.splitlines() if CONSOLE_ERR.search(ln) and "/favicon.ico" not in ln]
     if name == "404":  # the 404 status itself is expected on that page
         errors = [ln for ln in errors if "404" not in ln]
     return [ln for ln in errors if not any(rx.search(ln) for rx, _ in IGNORED)]
@@ -304,7 +321,7 @@ def preview_checks(shots: Path, stage: Path, game: str | None, wanted) -> int:
             if not wanted("previews_fixture", width):
                 continue
             t0 = time.monotonic()
-            url = f"{origin}hoopuniverse/previews/" if width >= 1000 else f"{origin}__frame__/previews/"
+            url = f"{origin}{BASE[1:]}previews/" if width >= 1000 else f"{origin}__frame__/previews/"
             base, profile = chrome_base(f"--window-size={width},2200" if width >= 1000 else "--window-size=420,2300", 10000)
             code1, dom = run_chrome(base + ["--dump-dom", url], TIMEOUT_S)
             code2, log2 = run_chrome(base + [f"--screenshot={shots / f'previews_fixture_{width}.png'}", url], TIMEOUT_S)
@@ -332,7 +349,7 @@ def preview_checks(shots: Path, stage: Path, game: str | None, wanted) -> int:
             probe = f"{origin}__probe__/{fw}/{fh}/15000/{page}"
             base, profile = chrome_base(f"--window-size={fw + 30},{fh + 60}", 20000)
             code1, dom = run_chrome(base + ["--dump-dom", probe], ARENA_TIMEOUT_S)
-            shot_url = f"{origin}hoopuniverse/{page}" if width >= 1000 else probe   # 390: the shot is through the 390 frame
+            shot_url = f"{origin}{BASE[1:]}{page}" if width >= 1000 else probe   # 390: the shot is through the 390 frame
             # 1280: tall enough to show the frame's bottom strip, the stage caption and the controls
             shot_base, profile2 = chrome_base(f"--window-size={fw},1400" if width >= 1000 else f"--window-size={fw + 30},{fh + 60}", 20000)
             code2, log2 = run_chrome(shot_base + [f"--screenshot={shots / f'preview_page_{width}.png'}", shot_url], ARENA_TIMEOUT_S)
@@ -371,13 +388,17 @@ def preview_checks(shots: Path, stage: Path, game: str | None, wanted) -> int:
     return failures
 
 
-def main(argv: list[str]) -> int:
-    args, only = argv[1:], set()
+def parse_args(args: list[str]) -> tuple[set[str], Path | None, str | None, Path]:
+    """(shot selection, --previews stage, --preview-game, --shots folder) from the command line. Raises ValueError for
+    an unknown option, an option without its value, or a name that is not a shot (name, or name@width)."""
+    args, only = list(args), set()
     stage = game = None
     shots = ROOT / "tmp/shots"
     while args:
         a = args.pop(0)
-        if a in ("--previews", "--preview-game", "--shots") and args:
+        if a in OPTIONS:
+            if not args or args[0].startswith("-"):
+                raise ValueError(f"{a} needs a value")
             v = args.pop(0)
             if a == "--previews":
                 stage = Path(v)
@@ -385,9 +406,40 @@ def main(argv: list[str]) -> int:
                 game = v
             else:
                 shots = Path(v)
+        elif a.startswith("-"):
+            raise ValueError(f"unknown option {a}")
         else:
             only.add(a)   # shot names, or name@width for one width
-    wanted = lambda name, width: not only or name in only or f"{name}@{width}" in only
+    names, widths = set(page_list().values()) | set(PREVIEW_SHOTS), {str(w) for w in WIDTHS}
+    bad = sorted(a for a in only if a.partition("@")[0] not in names or ("@" in a and a.partition("@")[2] not in widths))
+    if bad:
+        raise ValueError(f"not a shot: {' '.join(bad)} (shots: {' '.join(sorted(names))}; add @1280 or @390 for one width)")
+    return only, stage, game, shots
+
+
+def selected(only: set[str], name: str, width: int) -> bool:
+    return not only or name in only or f"{name}@{width}" in only
+
+
+def planned(only: set[str], stage: Path | None) -> list[tuple[str, int]]:
+    """The (shot, width) pairs a run with this selection checks."""
+    pairs = [(name, w) for name in page_list().values() for w in ((1280,) if name in ONLY_1280 else WIDTHS)]
+    if stage is not None:
+        pairs += [(name, w) for name in PREVIEW_SHOTS for w in WIDTHS]
+    return [(n, w) for n, w in pairs if selected(only, n, w)]
+
+
+def main(argv: list[str]) -> int:
+    try:
+        only, stage, game, shots = parse_args(argv[1:])
+    except ValueError as err:
+        print(f"render_check: FAIL {err}")
+        return 2
+    if not planned(only, stage):
+        print(f"render_check: FAIL no page matches {' '.join(sorted(only))}"
+              + ("" if stage else f" ({' and '.join(PREVIEW_SHOTS)} need --previews)"))
+        return 1
+    wanted = functools.partial(selected, only)
     shots.mkdir(parents=True, exist_ok=True)
     (ROOT / "tmp").mkdir(exist_ok=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler))
@@ -402,7 +454,7 @@ def main(argv: list[str]) -> int:
                     continue
                 t0 = time.monotonic()
                 if width >= 1000:
-                    url = f"http://127.0.0.1:{port}/hoopuniverse/{path}"
+                    url = f"http://127.0.0.1:{port}{BASE}{path}"
                     win = f"--window-size={width},{800 if arena else 2200}"
                 else:  # real 390 px: a 390-wide same-origin iframe inside a wrapper page (phone-height for the arena)
                     url = f"http://127.0.0.1:{port}{'/__phone__/' if arena else '/__frame__/'}{path}"

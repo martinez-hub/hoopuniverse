@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
 import check_site  # noqa: E402
 
 
@@ -61,6 +62,42 @@ class CheckSiteTest(unittest.TestCase):
         found = check_site.problems(self.site)
         self.assertIn("missing about/index.html", found)
         self.assertTrue(any("href 'projects/x/' has no page" in p for p in found))
+
+    def test_projects_json_not_a_list_is_reported(self):
+        (self.site / "projects.json").write_text(json.dumps({"slug": "x", "href": "projects/nope/"}), encoding="utf-8")
+        self.assertIn("projects.json: not a list", check_site.problems(self.site))
+
+    def test_non_object_project_entry_is_reported(self):
+        good = {"slug": "predictions", "title": "P", "blurb": "b", "href": "predictions/", "status": "live", "added": "2026-12-18"}
+        (self.site / "projects.json").write_text(json.dumps([good, "oops", None]), encoding="utf-8")
+        found = check_site.problems(self.site)
+        self.assertEqual(found, ["projects.json: entry 1 is not an object", "projects.json: entry 2 is not an object"])
+
+    def test_404_links_that_do_not_resolve_from_any_depth_are_reported(self):
+        (self.site / "assets").mkdir()
+        (self.site / "assets/hu.css").write_text("body{}", encoding="utf-8")   # the file exists; only the base is wrong
+        for href in ("assets/hu.css", "../assets/hu.css", "/assets/hu.css", "/other-base/assets/hu.css"):
+            (self.site / "404.html").write_text(f'<link rel="stylesheet" href="{href}">', encoding="utf-8")
+            with self.subTest(href):
+                self.assertTrue(any(href in p and p.startswith("404.html") for p in check_site.problems(self.site)))
+
+    def test_404_links_under_the_pages_base_pass(self):
+        base = check_site.PAGES_BASE
+        (self.site / "assets").mkdir()
+        (self.site / "assets/hu.css").write_text("body{}", encoding="utf-8")
+        page = (f'<link rel="stylesheet" href="{base}assets/hu.css"><a href="{base}">Home</a><a href="{base}about/">About</a>'
+                f'<a href="{base}predictions/#slate-h">P</a><a href="#content">Skip</a>'
+                '<link href="https://fonts.googleapis.com/css2?family=X" rel="stylesheet"><a href="mailto:x@example.com">m</a>')
+        (self.site / "404.html").write_text(page, encoding="utf-8")
+        self.assertEqual(check_site.problems(self.site), [])
+        (self.site / "404.html").write_text(f'<script src="{base}assets/missing.js"></script>', encoding="utf-8")
+        self.assertTrue(any("missing.js" in p for p in check_site.problems(self.site)))
+
+    def test_real_404_matches_the_pages_base_and_fails_another(self):
+        site = ROOT / "site"
+        self.assertEqual(check_site.base_problems(site / "404.html", site), [])
+        moved = check_site.base_problems(site / "404.html", site, base="/")
+        self.assertTrue(moved, "a domain move (base /) must flag every site link in 404.html")
 
     def test_main_exit_codes(self):
         self.assertEqual(check_site.main(["check_site.py", str(self.site)]), 0)

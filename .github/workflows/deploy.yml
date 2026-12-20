@@ -29,8 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
-      # Game Previews live on the previews-live release, never in git. A missing release or a bad asset is logged and
-      # skipped (the script always exits 0); the page then says the previews are unavailable.
+      # Game Previews live on the previews-live release, never in git. A missing release, a failed download or a bad
+      # asset is skipped with a "Game Previews" warning annotation on the run, and the other games are still
+      # published; the script always exits 0. With no game fetched the page says the previews are unavailable.
       - name: Fetch the Game Previews
         continue-on-error: true
         env:

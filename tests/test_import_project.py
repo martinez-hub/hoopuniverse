@@ -1,8 +1,12 @@
+import contextlib
+import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import import_project  # noqa: E402
@@ -119,6 +123,50 @@ class ImportTest(unittest.TestCase):
         stale.write_text("x", encoding="utf-8")
         self.assertEqual(self.run_import(), 0)
         self.assertFalse(stale.exists())
+
+    def test_bad_slug_refused_and_nothing_deleted(self):
+        keep = self.site / "projects" / "keep" / "index.html"
+        for slug in ("", ".", "..", "../x", "a/b", "Demo", "-x", "demo_2", "demo ", 5, None, "missing"):
+            keep.parent.mkdir(parents=True, exist_ok=True)
+            keep.write_text("keep", encoding="utf-8")
+            with self.subTest(slug=slug):
+                if slug == "missing":
+                    cfg = {"entry": "page.html", "files": ["data"], "title": "Demo page"}
+                    self.cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+                    argv = ["import_project.py", str(self.cfg_path), str(self.src), "--site", str(self.site)]
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        rc = import_project.main(argv)
+                else:
+                    with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                        rc = self.run_import(slug=slug)
+                self.assertEqual(rc, 1)
+                self.assertEqual(keep.read_text(encoding="utf-8"), "keep")
+                self.assertEqual(sorted(p.name for p in (self.site / "projects").iterdir()), ["keep"])
+                self.assertEqual(sorted(p.name for p in self.site.iterdir()), ["projects"])
+
+    def test_good_slugs_accepted(self):
+        for slug in ("demo", "elo", "3d", "draft-combine"):
+            with self.subTest(slug=slug), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.run_import(slug=slug), 0)
+                self.assertTrue((self.site / "projects" / slug / "index.html").is_file())
+
+    def test_sha_diff_installs_nothing(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.run_import(), 0)
+        (self.src / "data" / "a.js").write_text("var A=2;", encoding="utf-8")
+        real = shutil.copyfile
+
+        def corrupting_copy(s, d, **kw):
+            real(s, d, **kw)
+            if Path(d).name == "a.js":
+                Path(d).write_bytes(b"corrupted")
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(import_project.shutil, "copyfile", corrupting_copy), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(self.run_import(), 1)
+        self.assertIn("sha256 DIFF data/a.js", out.getvalue())
+        self.assertEqual((self.site / "projects" / "demo" / "data" / "a.js").read_bytes(), b"var A=1;", "the earlier import stays")
+        self.assertEqual(sorted(p.name for p in (self.site / "projects").iterdir()), ["demo"], "no hu_import_ folder left")
 
     def test_failed_import_leaves_no_partial_folder_replacement_of_good_one(self):
         self.assertEqual(self.run_import(), 0)

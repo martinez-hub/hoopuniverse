@@ -1,16 +1,18 @@
 """Fetch the Game Previews from the previews-live release into site/previews/ (deploy build job; Python stdlib only).
 
 Reads manifest.json from the release, then for each listed game downloads <date>_<id>.tar.gz, checks its byte count
-and sha256, and unpacks it into site/previews/<date>/<id>/. A tarball is refused if any member is not a plain file
-with a flat, safe name (no absolute path, no "..", no folder, no link), if it has no index.html, or if a page or
-script carries anything tools/check_site.py forbids. site/previews/manifest.json then lists only the games that
-unpacked cleanly, with display fields only (no outcome can pass through).
+and sha256, and unpacks it into site/previews/<date>/<id>/. A tarball is refused if it cannot be unpacked, if any
+member is not a plain file with a flat, safe name (no absolute path, no "..", no folder, no link) ending in one of
+the MEMBER extensions, if it has no index.html, or if a page or script carries anything tools/check_site.py
+forbids. site/previews/manifest.json then lists only the games that unpacked cleanly, with display fields only (no
+outcome can pass through).
 
-A missing release, a network failure or a bad asset is logged and skipped; the script always exits 0, and with
+A missing release, a network failure or a bad asset is logged and skipped, and each of these (and a run that
+fetches no game) is also printed as a GitHub Actions warning annotation. The script always exits 0, and with
 nothing fetched there is no manifest, so /previews/ says "unavailable for now".
 
 Usage: python3 tools/fetch_previews.py [site]
-Downloads go through `gh release download` with the workflow's GH_TOKEN; the repo comes from GITHUB_REPOSITORY.
+Downloads go through `gh release download` (3 tries) with the workflow's GH_TOKEN; the repo comes from GITHUB_REPOSITORY.
 """
 from __future__ import annotations
 
@@ -25,6 +27,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import zlib
 from pathlib import Path
 from typing import Callable
 
@@ -47,7 +51,9 @@ PATTERNS = {
     "tip_utc": re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"),
     "sha256": re.compile(r"[0-9a-f]{64}"),
 }
-MEMBER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}")
+MEMBER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(?:html|js|json|css|png|jpg|jpeg|webp|svg|glb|bin|txt)")
+TRIES = 3            # gh release download attempts per file
+RETRY_PAUSE_S = 10
 
 
 class FetchError(Exception):
@@ -62,8 +68,16 @@ def log(msg: str) -> None:
     print(f"previews: {msg}", flush=True)
 
 
+def warn(msg: str) -> None:
+    """log(), plus the same text as a GitHub Actions warning annotation. A workflow command is one line, so %, CR
+    and LF are percent-encoded as the runner expects."""
+    log(msg)
+    text = f"previews: {msg}".replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::warning title=Game Previews::{text}", flush=True)
+
+
 def gh_downloader(repo: str, tag: str = TAG) -> Callable[[str], bytes]:
-    def download(name: str) -> bytes:
+    def once(name: str) -> bytes:
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 r = subprocess.run(["gh", "release", "download", tag, "-R", repo, "-p", name, "-D", tmp, "--clobber"],
@@ -74,6 +88,15 @@ def gh_downloader(repo: str, tag: str = TAG) -> Callable[[str], bytes]:
             if r.returncode != 0 or not f.is_file():
                 raise FetchError(f"gh release download {name}: exit {r.returncode}: {(r.stderr or '').strip()[:200]}")
             return f.read_bytes()
+
+    def download(name: str) -> bytes:
+        for attempt in range(1, TRIES):   # the last try's FetchError goes to the caller
+            try:
+                return once(name)
+            except FetchError as err:
+                log(f"{err}; try {attempt + 1} of {TRIES} in {RETRY_PAUSE_S} s")
+                time.sleep(RETRY_PAUSE_S)
+        return once(name)
     return download
 
 
@@ -95,31 +118,33 @@ def entry_problem(g) -> str | None:
 
 
 def safe_extract(data: bytes, dest: Path) -> list[str]:
-    """Unpack a game's tarball into dest (a new folder), by hand and regular files only. Returns the file names."""
+    """Unpack a game's tarball into dest (a new folder), by hand and regular files only. Returns the file names.
+
+    A gzip stream is decoded lazily, so a cut or corrupt file can fail at open, while listing or while reading a
+    member (tarfile, EOF, zlib or OS errors); every one of these is a BadAsset."""
     try:
-        tf = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
-    except (tarfile.TarError, OSError, EOFError) as err:
-        raise BadAsset(f"not a gzip tarball ({err})") from None
-    with tf:
-        members = tf.getmembers()
-        names = [m.name for m in members]
-        if len(members) > MAX_MEMBERS:
-            raise BadAsset(f"{len(members)} members")
-        for m in members:
-            if not m.isreg():
-                raise BadAsset(f"member {m.name!r} is not a regular file")
-            if not MEMBER.fullmatch(m.name) or ".." in m.name:
-                raise BadAsset(f"member name {m.name!r} is not a flat, safe file name")
-        if len(set(names)) != len(names):
-            raise BadAsset("duplicate member names")
-        if "index.html" not in names:
-            raise BadAsset("no index.html")
-        if sum(m.size for m in members) > MAX_UNPACKED_BYTES:
-            raise BadAsset(f"{sum(m.size for m in members)} bytes unpacked")
-        dest.mkdir(parents=True)
-        for m in members:
-            f = tf.extractfile(m)
-            (dest / m.name).write_bytes(f.read() if f else b"")
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+            members = tf.getmembers()
+            names = [m.name for m in members]
+            if len(members) > MAX_MEMBERS:
+                raise BadAsset(f"{len(members)} members")
+            for m in members:
+                if not m.isreg():
+                    raise BadAsset(f"member {m.name!r} is not a regular file")
+                if not MEMBER.fullmatch(m.name) or ".." in m.name:
+                    raise BadAsset(f"member name {m.name!r} is not a flat, safe file name with an allowed extension")
+            if len(set(names)) != len(names):
+                raise BadAsset("duplicate member names")
+            if "index.html" not in names:
+                raise BadAsset("no index.html")
+            if sum(m.size for m in members) > MAX_UNPACKED_BYTES:
+                raise BadAsset(f"{sum(m.size for m in members)} bytes unpacked")
+            dest.mkdir(parents=True)
+            for m in members:
+                f = tf.extractfile(m)
+                (dest / m.name).write_bytes(f.read() if f else b"")
+    except (tarfile.TarError, EOFError, OSError, zlib.error) as err:
+        raise BadAsset(f"could not be unpacked ({type(err).__name__}: {err})") from None
     return names
 
 
@@ -140,74 +165,74 @@ def clear_fetched(previews: Path) -> None:
     for p in previews.iterdir():
         if p.is_dir() and PATTERNS["date"].fullmatch(p.name):
             shutil.rmtree(p)
-    for name in ("manifest.json",):
-        if (previews / name).exists():
-            (previews / name).unlink()
+    (previews / "manifest.json").unlink(missing_ok=True)
 
 
 def fetch(site: Path, download: Callable[[str], bytes]) -> int:
     """Fetch every listed game into site/previews/. Returns how many unpacked cleanly."""
     previews = site / "previews"
     if not previews.is_dir():
-        log(f"{previews} is missing; nothing fetched")
+        warn(f"{previews} is missing; nothing fetched")
         return 0
     clear_fetched(previews)
     try:
         man = json.loads(download("manifest.json").decode("utf-8"))
     except FetchError as err:
-        log(f"no manifest ({err}); the page will say unavailable")
+        warn(f"no manifest ({err}); the page will say unavailable")
         return 0
     except (UnicodeDecodeError, ValueError) as err:
-        log(f"manifest.json is not JSON ({err})")
+        warn(f"manifest.json is not JSON ({err})")
         return 0
     if not isinstance(man, dict) or man.get("schema") != 1 or not isinstance(man.get("games"), list):
-        log("manifest.json is not schema 1 with a games list")
+        warn("manifest.json is not schema 1 with a games list")
         return 0
     ok, seen = [], set()
     for g in man["games"]:
         why = entry_problem(g)
         if why:
-            log(f"skipped an entry: {why}")
+            warn(f"skipped an entry: {why}")
             continue
         key = (g["date"], g["id"])
         if key in seen:
-            log(f"skipped {g['asset']}: listed twice")
+            warn(f"skipped {g['asset']}: listed twice")
             continue
         seen.add(key)
-        try:
-            data = download(g["asset"])
-        except FetchError as err:
-            log(f"skipped {g['asset']}: {err}")
-            continue
-        if len(data) != g["bytes"]:
-            log(f"skipped {g['asset']}: {len(data)} bytes, the manifest says {g['bytes']}")
-            continue
-        if hashlib.sha256(data).hexdigest() != g["sha256"]:
-            log(f"skipped {g['asset']}: sha256 does not match the manifest")
-            continue
         tmp = previews / f".tmp_{g['date']}_{g['id']}"
-        if tmp.exists():
-            shutil.rmtree(tmp)
         try:
-            names = safe_extract(data, tmp)
-            probs = content_problems(tmp)
-            if probs:
-                raise BadAsset("; ".join(probs[:5]))
-        except BadAsset as err:
-            log(f"skipped {g['asset']}: {err}")
+            names, size = fetch_game(previews, g, tmp, download)
+        except Exception as err:   # BadAsset, FetchError or anything unexpected: skip this game, keep the others
+            why = str(err) if isinstance(err, (BadAsset, FetchError)) else f"{type(err).__name__}: {err}"
+            warn(f"skipped {g['asset']}: {why}")
             shutil.rmtree(tmp, ignore_errors=True)
             continue
-        dest = previews / g["date"] / g["id"]
-        dest.parent.mkdir(exist_ok=True)
-        tmp.rename(dest)
         ok.append({k: g[k] for k in OUT_KEYS})
-        log(f"ok {g['date']}/{g['id']} ({len(names)} files, {len(data):,} bytes)")
+        log(f"ok {g['date']}/{g['id']} ({len(names)} files, {size:,} bytes)")
     if ok:
         gen = man.get("generated") if isinstance(man.get("generated"), str) and re.fullmatch(r"[0-9TZ:.+-]{10,40}", man["generated"]) else None
         out = {"schema": 1, "generated": gen or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "games": ok}
         (previews / "manifest.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
-    log(f"{len(ok)} of {len(man['games'])} listed games fetched")
+    (log if ok else warn)(f"{len(ok)} of {len(man['games'])} listed games fetched")
     return len(ok)
+
+
+def fetch_game(previews: Path, g: dict, tmp: Path, download: Callable[[str], bytes]) -> tuple[list[str], int]:
+    """Download, check and unpack one listed game into previews/<date>/<id>/, through tmp so a refused game leaves
+    nothing behind. Raises FetchError or BadAsset when the game must be skipped. Returns (file names, tarball bytes)."""
+    data = download(g["asset"])
+    if len(data) != g["bytes"]:
+        raise BadAsset(f"{len(data)} bytes, the manifest says {g['bytes']}")
+    if hashlib.sha256(data).hexdigest() != g["sha256"]:
+        raise BadAsset("sha256 does not match the manifest")
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    names = safe_extract(data, tmp)
+    probs = content_problems(tmp)
+    if probs:
+        raise BadAsset("; ".join(probs[:5]))
+    dest = previews / g["date"] / g["id"]
+    dest.parent.mkdir(exist_ok=True)
+    tmp.rename(dest)
+    return names, len(data)
 
 
 def main(argv: list[str], download: Callable[[str], bytes] | None = None) -> int:
@@ -216,7 +241,7 @@ def main(argv: list[str], download: Callable[[str], bytes] | None = None) -> int
         repo = os.environ.get("GITHUB_REPOSITORY") or DEFAULT_REPO
         fetch(site, download or gh_downloader(repo))
     except Exception as err:   # never fail the deploy because of previews
-        log(f"failed ({type(err).__name__}: {err}); deploying without previews")
+        warn(f"failed ({type(err).__name__}: {err}); deploying without previews")
     return 0
 
 

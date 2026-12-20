@@ -2,7 +2,9 @@
 
 Fails when a published text file carries local-only content (a local path, a
 "local copy only" note, the model library's name), when a required page is
-missing, or when a project in projects.json links to a page that does not exist.
+missing, when 404.html has a site link that does not start with PAGES_BASE and
+name a file in the site, or when projects.json is not a list of objects or a
+project in it links to a page that does not exist.
 
 Usage: python3 tools/check_site.py site
 """
@@ -22,6 +24,29 @@ FORBIDDEN = [
     (re.compile(r"EQUINE|Equine|mit-ll-responsible-ai/equine"), "model library name"),
 ]
 REQUIRED = ("index.html", "about/index.html", "predictions/index.html", "404.html", "projects.json")
+# The URL path GitHub Pages serves site/ under: /<repo>/ for https://<owner>.github.io/<repo>/, or / on a custom
+# domain. 404.html is served for a missing path at any depth, so its links must be absolute and use this base.
+PAGES_BASE = "/hoopuniverse/"
+URL_ATTR = re.compile(r"""\b(?:href|src)\s*=\s*(["'])(.*?)\1""", re.I | re.S)
+OTHER_ORIGIN = re.compile(r"#|//|[A-Za-z][A-Za-z0-9+.-]*:")   # fragment, protocol-relative, or a scheme (https:, mailto:)
+
+
+def base_problems(page: Path, site: Path, base: str = PAGES_BASE) -> list[str]:
+    """Links in page (served from any depth) that do not start with base or name no file in site."""
+    found = []
+    for m in URL_ATTR.finditer(page.read_text(encoding="utf-8", errors="replace")):
+        url = m.group(2)
+        if OTHER_ORIGIN.match(url):
+            continue
+        path = re.split(r"[?#]", url, 1)[0]
+        if not path.startswith(base):
+            found.append(f"{page.relative_to(site)}: {url!r} does not start with the Pages base {base}")
+            continue
+        rel = path[len(base):]
+        target = site / rel / "index.html" if rel == "" or rel.endswith("/") else site / rel
+        if not target.is_file():
+            found.append(f"{page.relative_to(site)}: {url!r} names no page or file in the site")
+    return found
 
 
 def problems(site: Path) -> list[str]:
@@ -36,13 +61,20 @@ def problems(site: Path) -> list[str]:
     for rel in REQUIRED:
         if not (site / rel).is_file():
             found.append(f"missing {rel}")
+    if (site / "404.html").is_file():
+        found += base_problems(site / "404.html", site)
     pj = site / "projects.json"
     if pj.is_file():
         try:
             projects = json.loads(pj.read_text(encoding="utf-8"))
         except json.JSONDecodeError as err:
             return found + [f"projects.json: {err}"]
-        for p in projects if isinstance(projects, list) else []:
+        if not isinstance(projects, list):
+            return found + ["projects.json: not a list"]
+        for i, p in enumerate(projects):
+            if not isinstance(p, dict):
+                found.append(f"projects.json: entry {i} is not an object")
+                continue
             href = str(p.get("href", ""))
             target = site / href / "index.html" if href.endswith("/") else site / href
             if not target.is_file():

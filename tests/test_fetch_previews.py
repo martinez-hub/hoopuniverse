@@ -3,12 +3,15 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import random
+import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import fetch_previews as fp  # noqa: E402
@@ -34,6 +37,20 @@ def tarball(members: dict) -> bytes:
 
 
 GOOD = {"index.html": PAGE, "tn_tracks_1_0.js": b"(window.M2TRACKS = window.M2TRACKS || {})['1_0'] = {};"}
+WARNING = "::warning title=Game Previews::"
+
+
+def cut_in_member_data() -> bytes:
+    """A gzip tarball cut in half inside an incompressible member, so the cut lands in the member's data."""
+    data = tarball({"index.html": random.Random(7).randbytes(200_000), "tn_tracks_1_0.js": b"x"})
+    return data[: len(data) // 2]
+
+
+def bad_deflate_block() -> bytes:
+    """A gzip tarball whose first deflate block has the reserved block type 3 (zlib raises zlib.error)."""
+    data = bytearray(tarball(GOOD))
+    data[10] |= 0b110   # byte 10 starts the deflate stream (no FNAME/FEXTRA): bits 1-2 are BTYPE
+    return bytes(data)
 
 
 def entry(date, gid, data, **extra):
@@ -173,6 +190,113 @@ class FetchPreviewsTest(unittest.TestCase):
         self.assertFalse((self.site / "previews/2026-12-01").exists())
         self.assertIsNone(self.manifest())
         self.assertTrue((self.site / "previews/index.html").exists())
+
+    def test_truncated_or_corrupt_gzip_is_a_bad_asset(self):
+        for why, data in {"cut in member data": cut_in_member_data(), "bad deflate block": bad_deflate_block()}.items():
+            with self.subTest(why), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(fp.BadAsset):
+                    fp.safe_extract(data, Path(tmp) / "out")
+
+    def test_one_truncated_tarball_skips_that_game_only(self):
+        good, cut = tarball(GOOD), cut_in_member_data()
+        games = [entry("2026-12-18", "1", good), entry("2026-12-18", "2", cut), entry("2026-12-18", "3", good)]
+        n, log = self.run_fetch(games, {"2026-12-18_1.tar.gz": good, "2026-12-18_2.tar.gz": cut, "2026-12-18_3.tar.gz": good})
+        self.assertEqual(n, 2, log)
+        self.assertEqual([g["id"] for g in self.manifest()["games"]], ["1", "3"])
+        self.assertIn("skipped 2026-12-18_2.tar.gz", log)
+        self.assertEqual(sorted(p.name for p in (self.site / "previews").iterdir()), ["2026-12-18", "index.html", "manifest.json"])
+
+    def test_unexpected_error_in_one_game_skips_that_game_only(self):
+        data = tarball(GOOD)
+        games = [entry("2026-12-18", i, data) for i in ("1", "2", "3")]
+        assets = {f"2026-12-18_{i}.tar.gz": data for i in ("1", "2", "3")}
+        real, calls = fp.content_problems, []
+
+        def flaky(folder):
+            calls.append(folder.name)
+            if len(calls) == 2:
+                raise UnicodeError("simulated read error")
+            return real(folder)
+        with mock.patch.object(fp, "content_problems", flaky):
+            n, log = self.run_fetch(games, assets)
+        self.assertEqual(n, 2, log)
+        self.assertEqual([g["id"] for g in self.manifest()["games"]], ["1", "3"])
+        self.assertIn("UnicodeError", log)
+        self.assertEqual(list((self.site / "previews").glob(".tmp_*")), [])
+
+        def boom_on_2(name):
+            if name == "2026-12-18_2.tar.gz":
+                raise RuntimeError("unexpected")
+            return Release(dict(assets, **{"manifest.json": json.dumps({"schema": 1, "games": games}).encode()}))(name)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(fp.fetch(self.site, boom_on_2), 2)
+        self.assertEqual([g["id"] for g in self.manifest()["games"]], ["1", "3"])
+
+    def test_member_extensions_are_allowlisted(self):
+        bad = b"<p>" + b"/Us" + b"ers/someone/page.html</p>"   # a local path, split so this file has none
+        for name in ("page.htm", "page.xhtml", "app.mjs", "page.shtml", "README", "x.html.gz", "page.HTML"):
+            data = tarball({"index.html": PAGE, name: bad})
+            with self.subTest(name):
+                n, log = self.run_fetch([entry("2026-12-18", "1", data)], {"2026-12-18_1.tar.gz": data})
+                self.assertEqual(n, 0, log)
+                self.assertFalse((self.site / "previews/2026-12-18/1").exists())
+        allowed = [("index.html", "a.js", "a.json", "a.css", "a.png", "a.jpg"), ("index.html", "a.jpeg", "a.webp", "a.svg", "a.glb", "a.bin", "a.txt")]
+        for names in allowed:
+            data = tarball({k: (PAGE if k == "index.html" else b"ok") for k in names})
+            with self.subTest(names):
+                n, log = self.run_fetch([entry("2026-12-18", "1", data)], {"2026-12-18_1.tar.gz": data})
+                self.assertEqual(n, 1, log)
+
+    def test_failures_are_reported_as_warning_annotations(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            fp.fetch(self.site, Release(None))
+        self.assertIn(WARNING, out.getvalue(), "missing release")
+        data = tarball(GOOD)
+        n, log = self.run_fetch([entry("2026-12-18", "1", data, sha256="0" * 64)], {"2026-12-18_1.tar.gz": data})
+        self.assertEqual(n, 0)
+        warnings = [ln for ln in log.splitlines() if ln.startswith(WARNING)]
+        self.assertTrue(any("sha256" in ln for ln in warnings), log)
+        self.assertTrue(any("0 of 1 listed games fetched" in ln for ln in warnings), log)
+        n, log = self.run_fetch([entry("2026-12-18", "1", data)], {"2026-12-18_1.tar.gz": data})
+        self.assertEqual(n, 1)
+        self.assertNotIn(WARNING, log, "a clean fetch has no warning")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            fp.main(["fetch_previews.py", str(self.site)], download=lambda name: 1 / 0)
+        self.assertIn(WARNING, out.getvalue(), "main's catch-all")
+
+    def test_warning_annotation_is_one_line(self):
+        def gh_fails(name):
+            raise fp.FetchError("exit 1: HTTP 502\nretry later, 100% sure\r")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            fp.fetch(self.site, gh_fails)
+        lines = [ln for ln in out.getvalue().splitlines() if ln.startswith(WARNING)]
+        self.assertTrue(lines)
+        self.assertIn("HTTP 502%0Aretry later, 100%25 sure%0D", lines[0])
+
+    def test_gh_download_is_tried_three_times(self):
+        def fake_run(results):
+            calls = []
+
+            def run(cmd, **kw):
+                calls.append(cmd)
+                ok = results[len(calls) - 1]
+                if ok:
+                    folder, name = cmd[cmd.index("-D") + 1], cmd[cmd.index("-p") + 1]
+                    (Path(folder) / name).write_bytes(b"payload")
+                return subprocess.CompletedProcess(cmd, 0 if ok else 1, "", "" if ok else "HTTP 502")
+            return run, calls
+        run, calls = fake_run([False, False, True])
+        with mock.patch("subprocess.run", run), mock.patch("time.sleep"), redirect_stdout(io.StringIO()):
+            self.assertEqual(fp.gh_downloader("o/r")("manifest.json"), b"payload")
+        self.assertEqual(len(calls), 3)
+        run, calls = fake_run([False, False, False, True])
+        with mock.patch("subprocess.run", run), mock.patch("time.sleep"), redirect_stdout(io.StringIO()):
+            with self.assertRaises(fp.FetchError):
+                fp.gh_downloader("o/r")("manifest.json")
+        self.assertEqual(len(calls), 3)
 
     def test_main_always_exits_zero(self):
         def boom(name):

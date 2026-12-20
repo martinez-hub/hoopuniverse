@@ -22,6 +22,7 @@
   function setOpen(open) {
     menu.classList.toggle('open', open);
     burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
   }
   burger.setAttribute('aria-controls', menu.id);
   burger.addEventListener('click', function () { setOpen(!menu.classList.contains('open')); });

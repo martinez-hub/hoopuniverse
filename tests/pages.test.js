@@ -81,6 +81,10 @@ test('the main pages keep their CSS in stylesheets, not in <style> blocks', () =
   for (const rel of Object.keys(PAGES)) assert.doesNotMatch(read(rel), /<style\b/i, rel);
 });
 
+test('the about and predictions pages make no "every morning" claim: the models update several times a day', () => {
+  for (const rel of ['about/index.html', 'predictions/index.html']) assert.doesNotMatch(read(rel), /\b(every|each) morning\b/i, rel);
+});
+
 test('the about page lists what the site has', () => {
   const lead = read('about/index.html').match(/<p class="lead">([^<]*)<\/p>/);
   assert.equal(lead && lead[1], 'A home for basketball projects built from public data: daily NBA predictions, simulated Game Previews, '
@@ -116,7 +120,7 @@ function parseCSS(src) {
   return rules;
 }
 const CSS = parseCSS(read('assets/hu.css'));
-// The declarations the rules outside @media give `selector`, later rules winning.
+// The declarations the rules in `media` (default: outside any @media) give `selector`, later rules winning.
 const own = (selector, media = null) => Object.assign({}, ...CSS.filter(r => r.media === media && r.selectors.includes(selector)).map(r => r.decls));
 const px = v => (v && v.endsWith('rem') ? parseFloat(v) * 16 : parseFloat(v));
 
@@ -186,4 +190,42 @@ test('hu.css: the Game Previews list rules are in the shared stylesheet, unchang
   assert.deepEqual(own('.pv-day'), { 'margin-bottom': '2.5rem' });
   assert.deepEqual(own('.pv-day .section-title'), { 'font-size': '1.2rem' });
   assert.deepEqual(own('.pv-tip'), { 'font-family': 'var(--font-mono)', 'font-size': '.8rem', color: 'var(--faint)', 'font-variant-numeric': 'tabular-nums' });
+});
+
+// The @media in which the nav collapses into the burger, and its max-width in px.
+function collapse() {
+  const rules = CSS.filter(r => r.decls.display === 'flex' && r.selectors.some(s => /\.nav-burger$/.test(s)));
+  assert.equal(rules.length, 1, 'one place where the burger shows');
+  assert.deepEqual(rules[0].selectors, ['.nav-burger'], 'the same rule for every page');
+  const m = rules[0].media.match(/^\(max-width: ?(\d+)px\)$/);
+  assert.ok(m, rules[0].media);
+  return { media: rules[0].media, width: Number(m[1]) };
+}
+
+test('hu.css: every page\'s nav collapses into the burger at one width, wide enough for the home nav with Plain list', () => {
+  const { media, width } = collapse();
+  // Home's inline row (brand, Plain list, four links, toggle) is estimated at about 730 px of content plus 80 px of
+  // side padding; a classic scrollbar takes about 15 px more. Below this width every page uses the burger.
+  assert.ok(width >= 860, `collapses only below ${width}px`);
+  const menu = own('.nav-menu', media);
+  assert.equal(menu.position, 'absolute');
+  assert.equal(menu.display, 'none');
+  assert.equal(own('.nav-menu.open', media).display, 'flex');
+});
+
+test('hu.css: a jump to <main> (the skip link, Plain list) lands below the sticky nav, at both nav heights', () => {
+  const { media } = collapse();
+  const padY = px(own('.nav-inner').padding.split(' ')[0]);
+  const border = px(own('.nav')['border-bottom'].split(' ')[0]);
+  const brand = px(own('.brand')['font-size']) * parseFloat(own('body')['line-height']);
+  const row = px(own('.arena-btn')['min-height']);
+  const heights = {
+    wide: 2 * padY + border + Math.max(brand, row, px(own('.toggle')['min-height'])),
+    collapsed: 2 * padY + border + Math.max(brand, row, px(own('.nav-burger')['min-height'])),
+  };
+  assert.equal(own('main')['scroll-margin-top'], 'var(--nav-h)');
+  const navH = { wide: px(own(':root')['--nav-h']), collapsed: px(own(':root', media)['--nav-h']) };
+  for (const k of ['wide', 'collapsed']) {
+    assert.ok(navH[k] >= heights[k] && navH[k] <= heights[k] + 16, `${k}: --nav-h ${navH[k]}px for a ${heights[k].toFixed(1)}px nav`);
+  }
 });

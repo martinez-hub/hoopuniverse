@@ -35,6 +35,7 @@ function page({ theme = 'light', stored = null } = {}) {
   const nav = node('nav', body);
   const burger = node('navBurger', nav);
   burger.setAttribute('aria-expanded', 'false');
+  burger.setAttribute('aria-label', 'Open menu');   // as in the pages' markup
   const menu = node('navMenu', nav);
   const link = node('menuLink', menu);
   const toggle = node('themeToggle', menu);
@@ -94,6 +95,22 @@ test('the burger names the menu it controls and opens and closes it', () => {
   p.tap(p.burger);
   assert.equal(p.isOpen(), false);
   assert.equal(p.expanded(), 'false');
+});
+
+test('the burger\'s name says what a press does: Open menu while closed, Close menu while open', () => {
+  const p = page();
+  const name = () => p.burger.getAttribute('aria-label');
+  assert.equal(name(), 'Open menu');
+  p.tap(p.burger);
+  assert.equal(name(), 'Close menu');
+  p.tap(p.burger);
+  assert.equal(name(), 'Open menu');
+  p.tap(p.burger);
+  p.fire(p.burger, 'keydown', { key: 'Escape' });
+  assert.equal(name(), 'Open menu');
+  p.tap(p.burger);
+  p.tap(p.main);
+  assert.equal(name(), 'Open menu');
 });
 
 test('Escape closes the open menu and puts focus back on the burger', () => {

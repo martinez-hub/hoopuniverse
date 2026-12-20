@@ -138,7 +138,7 @@ test('fpsWatch needs 3 s in a row: a fast patch or a paused tab resets it', () =
   assert.equal(run(h, 10, 1.2), 1);
 });
 
-// ---- picking a spot by where its glow is drawn (owner, 12-18: "hard to click some of them")
+// ---- picking a spot by where its glow is drawn
 const G = (spot, x, y, r = 20, front = true) => ({ spot, x, y, r, front });
 
 test('pickSpot: a click on a glow picks it, even where the old hit box was not', () => {

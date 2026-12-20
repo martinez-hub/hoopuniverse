@@ -213,7 +213,7 @@ function heatPainter(floor, through) {
 
 function boardCanvas() { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 600; return cv; }
 
-// The jumbotron: tonight's picks from boardLines(), or a short message.
+// The jumbotron: the next slate's picks from boardLines(), or a short message.
 function drawBoard(info, note, more) {
   const cv = A.board, g = cv.getContext('2d'), W = cv.width, H = cv.height;
   g.fillStyle = '#040406'; g.fillRect(0, 0, W, H);

@@ -28,8 +28,8 @@ export function tourStops(spots) {
   return (spots || []).filter(s => rank(s) >= 0).sort((a, b) => rank(a) - rank(b)).slice(0, 4);
 }
 
-export const NAME_MAX = 26;
-export function truncate(s, n = NAME_MAX) {
+const NAME_MAX = 26;
+function truncate(s, n = NAME_MAX) {
   const t = String(s);
   return t.length <= n ? t : t.slice(0, n - 1) + '…';
 }
@@ -37,9 +37,10 @@ export function truncate(s, n = NAME_MAX) {
 const WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
 // The jumbotron's text from lib.nextSlate()'s output: a title ("TONIGHT" when the slate is today's, else its
-// weekday) and one line per game, "OKC 62% · OKC at CHA 7:00 PM", at most maxGames lines. Canvas text, so no
-// escaping; each team name is cut to 26 characters. opts.fmtTime(isoStart) formats the tip time (left off when
-// absent); opts.today is today's US Eastern date, YYYY-MM-DD.
+// weekday) and one line per game, "OKC 62% · OKC at CHA 7:00 PM" ("no pick yet · ..." for a game without a win
+// chance), at most maxGames lines. Canvas text, so no escaping; each team name is cut to 26 characters.
+// opts.fmtTime(isoStart) formats the tip time (left off when absent); opts.today is today's US Eastern date,
+// YYYY-MM-DD.
 export function boardLines(slate, maxGames, opts = {}) {
   const games = (slate && slate.games) || [];
   if (!games.length) return { title: 'NO GAMES', lines: [] };
@@ -47,17 +48,18 @@ export function boardLines(slate, maxGames, opts = {}) {
   const title = slate.date === opts.today ? 'TONIGHT' : WEEKDAYS[new Date(slate.date + 'T12:00:00Z').getUTCDay()];
   const lines = games.slice(0, n).map(g => {
     const time = opts.fmtTime ? ' ' + opts.fmtTime(g.start) : '';
-    return `${truncate(g.fav)} ${Math.round(g.prob * 100)}% · ${truncate(g.away)} at ${truncate(g.home)}${time}`;
+    const pick = g.prob == null ? 'no pick yet' : `${truncate(g.fav)} ${Math.round(g.prob * 100)}%`;
+    return `${pick} · ${truncate(g.away)} at ${truncate(g.home)}${time}`;
   });
   return { title, lines };
 }
 
 // List or arena at startup. No WebGL always means the list, with no offer; ?list=1 and prefers-reduced-motion
-// mean the list plus a "Show the arena anyway" button, and `forced` (that button) overrides them.
-export function startMode({ listParam = false, webgl = false, reducedMotion = false, forced = false } = {}) {
+// mean the list plus a "Show the arena anyway" button (arena-home.js starts the arena from that button).
+export function startMode({ listParam = false, webgl = false, reducedMotion = false } = {}) {
   if (!webgl) return { mode: 'list', reason: 'no-webgl', offerArena: false };
-  if (!forced && listParam) return { mode: 'list', reason: 'param', offerArena: true };
-  if (!forced && reducedMotion) return { mode: 'list', reason: 'reduced-motion', offerArena: true };
+  if (listParam) return { mode: 'list', reason: 'param', offerArena: true };
+  if (reducedMotion) return { mode: 'list', reason: 'reduced-motion', offerArena: true };
   return { mode: 'arena', reason: null, offerArena: false };
 }
 

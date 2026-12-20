@@ -87,6 +87,11 @@ test('boardLines with 15 games on a later day: capped, titled with the weekday',
   assert.equal(boardLines(slate('2026-12-21', 15), 20, { fmtTime }).title, 'MONDAY');
 });
 
+test('boardLines says "no pick yet" for a game without a probability', () => {
+  const s = { date: '2026-12-18', games: [game(0, { fav: null, prob: null }), game(1)] };
+  assert.deepEqual(boardLines(s, 8, { fmtTime, today: '2026-12-18' }).lines, ['no pick yet · OKC at CHA T00', 'OKC 62% · OKC at CHA T01']);
+});
+
 test('boardLines leaves the time off when no formatter is given', () => {
   assert.deepEqual(boardLines(slate('2026-12-18', 1), 8, { today: '2026-12-18' }).lines, ['OKC 62% · OKC at CHA']);
 });
@@ -106,11 +111,6 @@ test('startMode: ?list=1, no WebGL or reduced motion give the list', () => {
   assert.deepEqual(startMode({ listParam: false, webgl: false, reducedMotion: false }), { mode: 'list', reason: 'no-webgl', offerArena: false });
   assert.deepEqual(startMode({ listParam: true, webgl: false, reducedMotion: true }), { mode: 'list', reason: 'no-webgl', offerArena: false });
   assert.deepEqual(startMode({ listParam: false, webgl: true, reducedMotion: false }), { mode: 'arena', reason: null, offerArena: false });
-});
-
-test('startMode: "Show the arena anyway" wins over the param and reduced motion, never over missing WebGL', () => {
-  assert.equal(startMode({ listParam: true, webgl: true, reducedMotion: true, forced: true }).mode, 'arena');
-  assert.equal(startMode({ listParam: false, webgl: false, reducedMotion: false, forced: true }).mode, 'list');
 });
 
 const run = (watch, fps, seconds) => {

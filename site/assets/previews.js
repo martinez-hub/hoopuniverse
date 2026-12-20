@@ -1,6 +1,8 @@
 // Game Previews index: pure helpers (Node-tested) plus the page's start-up when loaded in a browser.
 // The list comes from previews/manifest.json, written by the deploy; it never carries an outcome or a probability.
-import { escapeHTML } from './lib.js';
+import { escapeHTML, fmtTip, fmtDay } from './lib.js';
+
+export { fmtTip, fmtDay };
 
 export const UNAVAILABLE = 'Game Previews are unavailable for now.';
 
@@ -9,16 +11,6 @@ const ID = /^\d{1,12}$/;
 const ABBR = /^[A-Z]{2,4}$/;
 const TIP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const name = s => typeof s === 'string' && s.trim().length > 0 && s.length <= 40;
-
-// "7:00 PM ET" from a UTC ISO time.
-export function fmtTip(iso) {
-  return new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
-}
-
-// "Friday, December 18" from YYYY-MM-DD (the ET date the games are played on).
-export function fmtDay(date) {
-  return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
-}
 
 // [{ date, label, games: [{ id, title, teams, tip, href }] }], newest date first, games by tip then id.
 // Anything malformed is left out; a bad manifest gives [].

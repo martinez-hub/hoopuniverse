@@ -249,7 +249,7 @@ test('a missing or invalid generated_at leaves the update time out of the stamp'
 test('counts in the text use US digit grouping in any browser locale', async () => {
   const p = await load({ latest: latest(), backtest });
   assert.match(p.text('method'), /18,527 games and 393,858 player appearances/);
-  assert.match(p.text('method'), /retrained every morning on 18,000 games/);
+  assert.match(p.text('method'), /retrained at every update on 18,000 games/);
   const points = findAll(p.ids.backtest, n => (n.attrs['aria-label'] || '').startsWith('Predicted '));
   assert.deepEqual(points.map(n => n.attrs['aria-label']), ['Predicted 30%, home team won 31% of 1,234 games']);
 });

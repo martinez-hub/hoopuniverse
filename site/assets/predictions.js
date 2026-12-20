@@ -1,4 +1,4 @@
-// Predictions page: renders the JSON the nbaPredicts pipeline publishes each morning to https://martinez-hub.github.io/nbaPredicts/data/.
+// Predictions page: renders the JSON the nbaPredicts pipeline publishes several times a day to https://martinez-hub.github.io/nbaPredicts/data/.
 (function () {
   var root = document.getElementById('nba');
   if (!root) return;
@@ -226,7 +226,7 @@
     box.textContent = '';
     var now = new Date();
     var made = parseTime(data.generated_at);
-    // The pipeline publishes every morning, so a file this old means at least one update did not run.
+    // The pipeline publishes several times a day, so a file this old means its updates did not run.
     if (made && now - made > 36 * 3600e3) {
       box.appendChild(el('p', { class: 'nba-note' },
         'These picks are from ' + fmtDate(etDate(made), { month: 'long', day: 'numeric' }) + '; today\u2019s update has not run yet.'));
@@ -448,7 +448,7 @@
       : 'Today\u2019s update kept the released model, because the fine-tuned head did not forecast the ' +
         ft.holdout_games + ' most recent games any better.';
     return el('p', null, el('b', null, 'Daily fine-tuning. '),
-      'Each morning TimesFM\u2019s output head is retrained on NBA team and player series, ' +
+      'At every update TimesFM\u2019s output head is retrained on NBA team and player series, ' +
       'holding out the ' + ft.holdout_games + ' most recent games, and kept only if it beats the released model on them. ' + today);
   }
 
@@ -465,7 +465,7 @@
         'Each game is described by ' + w.features.length + ' numbers computed only from what was known before tip-off: Elo ratings, recent offensive and defensive efficiency, the four factors, rest and back-to-backs, and each roster\u2019s expected strength, from player plus-minus ratings weighted by projected minutes and each player\u2019s chance of playing in the NBA\u2019s official injury report. A neural network (' +
         w.embedding + ') embeds those numbers and a Gaussian-process head turns the embedding into a win probability, shrinking it toward 50% when a matchup looks unlike its training data.' +
         (w.mirrored ? ' Each training game is used twice, once from each team\u2019s side, and each prediction averages the two views, so the model treats home and away teams consistently.' : '') +
-        ' It is retrained every morning on ' +
+        ' It is retrained at every update on ' +
         w.trained_on.toLocaleString('en-US') + ' games.' +
         (w.stacked ? ' When a betting line is posted, a second Gaussian-process head takes two inputs, the line\u2019s win probability (several sportsbooks\u2019 median, bookmaker margin removed) and the team-form model\u2019s, and its output is the published pick. Over three seasons that model matched the closing line within noise and did not beat it, nor the opening line: what the features know, the betting market has largely priced in already.' : '')),
       el('p', null, el('b', null, 'Scores and stat lines. '),

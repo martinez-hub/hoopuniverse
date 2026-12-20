@@ -1,5 +1,5 @@
 // Bundle the vendored three.js r170 (MIT) and the few add-ons the home arena uses into one classic
-// <script> that defines `THREE` and `THREE_ADDONS` (adapted from our game-preview renderer's bundler).
+// <script> that defines `THREE` and `THREE_ADDONS`.
 //
 // Each ES module is wrapped in a function. `import {a, b as c} from 'three'` becomes
 // `const {a, b: c} = THREE`, relative imports read the registry, and `export {...}` /

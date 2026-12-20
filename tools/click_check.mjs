@@ -60,7 +60,7 @@ const USAGE = 'usage: node tools/click_check.mjs [--record DIR] [--size 1280|390
 const FFMPEG = '/opt/homebrew/bin/ffmpeg';
 const IGNORED = [   // [pattern, why] for console lines that are not page errors
   [/GPU stall due to ReadPixels/, "Chrome's GPU-driver performance notice under SwiftShader (as in render_check.py), not page code"],
-  [/favicon/, 'the browser asking for a favicon (render_check.py lets these through too)'],
+  [/favicon/, 'the browser asking for a favicon (render_check.py lets only /favicon.ico requests through)'],
 ];
 const SIZES = {
   // overviewMissing: how many glows may be outside the canvas from the overview (390: the WNBA banner, off to the right)
@@ -377,8 +377,8 @@ const brief = s => (s.error ? `error: ${s.error}` : `data-arena=${s.arena} view=
 
 // ------------------------------------------------------------------ real input
 // A gesture's events go out on a fixed schedule (ms from its start), each stamped with that time, without waiting
-// for the page to take the one before: a finger lifts ~60 ms after it lands however busy the page is. (Waiting
-// for each event to be taken made a tap last as long as the page was busy, so a slow page saw a long press.)
+// for the page to take the one before: a finger lifts ~60 ms after it lands however busy the page is. Waiting for
+// each event to be taken would make a tap last as long as the page is busy, so a slow page would see a long press.
 async function gesture(ctx, method, events) {   // events: [[at ms, params], ...]
   const t0 = Date.now(), sends = [];
   for (const [at, params] of events) {
@@ -576,7 +576,7 @@ async function dragOnce(ctx, scen, dir) {   // dir -1: right to left, +1: left t
   const hit = await evaluate(ctx, HIT(x0, y, CANVAS));
   const td = Date.now();
   await drag(ctx, x0, y, x1);
-  const took = Date.now() - td;   // each event waits for the page to take it, so a busy page makes a drag slow
+  const took = Date.now() - td;   // drag() returns once the page has taken every event, so a busy page makes this long
   const w = await waitFor(ctx, s => s.home, HOME_MS, { grace: GRACE_MS });
   const shown = w.ok ? `shown in ${fmtS(w.ms)}` : `${await missed(ctx, w, HOME_MS, 'shown')}; the drag took ${fmtS(took)} to deliver; ${await inputSeen(ctx)}`;
   const s = await settle(ctx, DRAG_SETTLE_MS);

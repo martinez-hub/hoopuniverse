@@ -298,6 +298,34 @@ class FetchPreviewsTest(unittest.TestCase):
                 fp.gh_downloader("o/r")("manifest.json")
         self.assertEqual(len(calls), 3)
 
+    def test_missing_release_is_not_retried(self):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 1, "", "release not found\n")
+        out = io.StringIO()
+        with mock.patch("subprocess.run", run), mock.patch("time.sleep") as sleep, redirect_stdout(out):
+            with self.assertRaises(fp.FetchError):
+                fp.gh_downloader("o/r")("manifest.json")
+            self.assertEqual(fp.fetch(self.site, fp.gh_downloader("o/r")), 0)
+        self.assertEqual(len(calls), 2, "one gh call per download")
+        sleep.assert_not_called()
+        self.assertIn(WARNING, out.getvalue())
+        self.assertIsNone(self.manifest())
+
+    def test_gh_attempt_timeout_is_short(self):
+        timeouts = []
+
+        def run(cmd, **kw):
+            timeouts.append(kw.get("timeout"))
+            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+        with mock.patch("subprocess.run", run), mock.patch("time.sleep"), redirect_stdout(io.StringIO()):
+            with self.assertRaises(fp.FetchError):
+                fp.gh_downloader("o/r")("2026-12-18_1.tar.gz")
+        self.assertEqual(len(timeouts), 3, "a hung gh is retried")
+        self.assertTrue(all(t is not None and t <= 180 for t in timeouts), timeouts)
+
     def test_main_always_exits_zero(self):
         def boom(name):
             raise RuntimeError("unexpected")

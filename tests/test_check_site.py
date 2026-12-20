@@ -63,6 +63,18 @@ class CheckSiteTest(unittest.TestCase):
         self.assertIn("missing about/index.html", found)
         self.assertTrue(any("href 'projects/x/' has no page" in p for p in found))
 
+    def test_project_href_outside_the_site_is_reported(self):
+        outside = Path(self.tmp.name) / "outside" / "x"
+        outside.mkdir(parents=True)
+        (outside / "index.html").write_text("<h1>x</h1>", encoding="utf-8")
+        (self.site / "projects").mkdir()
+        (self.site / "projects/link").symlink_to(outside, target_is_directory=True)
+        for href in (str(outside) + "/", "../outside/x/", "projects/link/", "about/../predictions/"):
+            entry = {"slug": "x", "title": "X", "blurb": "b", "href": href, "status": "live", "added": "2026-12-18"}
+            (self.site / "projects.json").write_text(json.dumps([entry]), encoding="utf-8")
+            with self.subTest(href):
+                self.assertTrue(any(f"href {href!r}" in p for p in check_site.problems(self.site)))
+
     def test_projects_json_not_a_list_is_reported(self):
         (self.site / "projects.json").write_text(json.dumps({"slug": "x", "href": "projects/nope/"}), encoding="utf-8")
         self.assertIn("projects.json: not a list", check_site.problems(self.site))

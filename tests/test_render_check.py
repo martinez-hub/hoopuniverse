@@ -72,6 +72,15 @@ class RenderCheckArgsTest(unittest.TestCase):
                 self.assertNotEqual(code, 0, out)
                 self.assertIn("FAIL", out)
 
+    def test_named_shot_that_would_not_run_fails(self):
+        for args in (["home", "preview_page"], ["about", "previews_fixture@1280"], ["about", "home_tour@390"]):
+            with self.subTest(args):
+                code, out = self.run_main(*args, "--shots", str(self.shots))
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("FAIL", out)
+                self.assertIn(args[1], out)
+                self.assertFalse(self.shots.exists(), "refused before anything is set up")
+
     def test_valid_selection_goes_on_to_run(self):
         """A valid selection is not refused: main() goes on to start the local server (patched here to raise)."""
         tmp = rc.ROOT / "tmp"

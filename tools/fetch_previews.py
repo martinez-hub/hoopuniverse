@@ -12,7 +12,8 @@ fetches no game) is also printed as a GitHub Actions warning annotation. The scr
 nothing fetched there is no manifest, so /previews/ says "unavailable for now".
 
 Usage: python3 tools/fetch_previews.py [site]
-Downloads go through `gh release download` (3 tries) with the workflow's GH_TOKEN; the repo comes from GITHUB_REPOSITORY.
+Downloads go through `gh release download` (TRIES attempts of at most GH_TIMEOUT_S each; a missing release is not
+retried) with the workflow's GH_TOKEN; the repo comes from GITHUB_REPOSITORY.
 """
 from __future__ import annotations
 
@@ -54,10 +55,15 @@ PATTERNS = {
 MEMBER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(?:html|js|json|css|png|jpg|jpeg|webp|svg|glb|bin|txt)")
 TRIES = 3            # gh release download attempts per file
 RETRY_PAUSE_S = 10
+GH_TIMEOUT_S = 180   # per attempt; a game's tarball is at most MAX_ASSET_BYTES
 
 
 class FetchError(Exception):
     """A download that did not happen (no release, no asset, network)."""
+
+
+class NoRelease(FetchError):
+    """gh answered that the release does not exist: a definite answer, so it is not retried."""
 
 
 class BadAsset(Exception):
@@ -81,10 +87,12 @@ def gh_downloader(repo: str, tag: str = TAG) -> Callable[[str], bytes]:
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 r = subprocess.run(["gh", "release", "download", tag, "-R", repo, "-p", name, "-D", tmp, "--clobber"],
-                                   capture_output=True, text=True, timeout=600)
+                                   capture_output=True, text=True, timeout=GH_TIMEOUT_S)
             except (OSError, subprocess.SubprocessError) as err:
                 raise FetchError(f"gh release download {name}: {err}") from None
             f = Path(tmp) / name
+            if r.returncode != 0 and "release not found" in (r.stderr or "").lower():
+                raise NoRelease(f"gh release download {name}: release {tag} not found")
             if r.returncode != 0 or not f.is_file():
                 raise FetchError(f"gh release download {name}: exit {r.returncode}: {(r.stderr or '').strip()[:200]}")
             return f.read_bytes()
@@ -93,6 +101,8 @@ def gh_downloader(repo: str, tag: str = TAG) -> Callable[[str], bytes]:
         for attempt in range(1, TRIES):   # the last try's FetchError goes to the caller
             try:
                 return once(name)
+            except NoRelease:
+                raise
             except FetchError as err:
                 log(f"{err}; try {attempt + 1} of {TRIES} in {RETRY_PAUSE_S} s")
                 time.sleep(RETRY_PAUSE_S)

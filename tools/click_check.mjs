@@ -1,14 +1,14 @@
 // Click-through check of the home arena in headless Chrome, with real mouse and touch input (local only; needs
 // Chrome, so it is not run in CI). Run it for any arena or navigation change and attach the recording to the PR:
 //   node tools/click_check.mjs --record tmp/clicks
-// Serves site/ under /hoopuniverse/ on 127.0.0.1 as tools/render_check.py does (the site's 404 page for a miss,
+// Serves site/ under BASE on 127.0.0.1 as tools/render_check.py does (the site's 404 page for a miss,
 // previews/<game>/ never read from site/), and drives Chrome (render_check's CHROME, WebGL on the GPU, --headless=new,
 // a fresh profile under tmp/) over the DevTools protocol with Node's built-in WebSocket. Two runs:
 //   1280: desktop, 1280 x 800, mouse (Input.dispatchMouseEvent)
 //   390:  phone, 390 x 844, mobile metrics and touch emulation (Input.dispatchTouchEvent)
 // Every action is a real input event at a point on the screen; the page is never clicked from script and ?spot= is
-// never used to open anything. /hoopuniverse/?debug=1 exposes window.__huArena (read only: where each glow is drawn
-// and which view is up), which is how the check knows where to aim and what state the arena is in.
+// never used to open anything. The home page with ?debug=1 exposes window.__huArena (read only: where each glow
+// is drawn and which view is up), which is how the check knows where to aim and what state the arena is in.
 // Scenarios, each with PASS/FAIL lines:
 //   a  tap every glow that is in front of the camera and inside the canvas -> its card opens with the project's
 //      title; the Whole arena button -> the overview (card and button hidden)
@@ -52,6 +52,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = join(ROOT, 'site');
+const BASE = '/hoopuniverse/';   // the URL path site/ is served under; must equal PAGES_BASE in tools/check_site.py
 const TMP = join(ROOT, 'tmp');
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';   // as tools/render_check.py
 const GPU_FLAGS = ['--use-angle=metal'];   // WebGL on the GPU, as in a visitor's browser
@@ -60,7 +61,7 @@ const USAGE = 'usage: node tools/click_check.mjs [--record DIR] [--size 1280|390
 const FFMPEG = '/opt/homebrew/bin/ffmpeg';
 const IGNORED = [   // [pattern, why] for console lines that are not page errors
   [/GPU stall due to ReadPixels/, "Chrome's GPU-driver performance notice under SwiftShader (as in render_check.py), not page code"],
-  [/favicon/, 'the browser asking for a favicon (render_check.py lets only /favicon.ico requests through)'],
+  [/\/favicon\.ico/, 'the browser asking for /favicon.ico on a page without an icon link (as render_check.py)'],
 ];
 const SIZES = {
   // overviewMissing: how many glows may be outside the canvas from the overview (390: the WNBA banner, off to the right)
@@ -101,7 +102,7 @@ function startServer() {
     const urlPath = q >= 0 ? raw.slice(0, q) : raw, query = q >= 0 ? raw.slice(q) : '';
     let p;
     try { p = decodeURIComponent(urlPath); } catch (e) { return notFound(); }
-    if (p.startsWith('/hoopuniverse/')) p = p.slice('/hoopuniverse'.length);
+    if (p.startsWith(BASE)) p = p.slice(BASE.length - 1);
     // fetched previews are never read from site/ (render_check.py serves them only from a fixture overlay)
     if (p.startsWith('/previews/') && p !== '/previews/' && p !== '/previews/index.html') return notFound();
     let file = resolve(SITE + p);
@@ -628,12 +629,12 @@ async function scenarioC(ctx) {
   const b = await waitHome(ctx, 'Back');
   const s = b.s.error ? await snap(ctx).catch(() => b.s) : b.s;
   const u = s.href ? new URL(s.href) : null;
-  const site = !!u && u.host === new URL(ctx.base).host && u.pathname === '/hoopuniverse/';
+  const site = !!u && u.host === new URL(ctx.base).host && u.pathname === BASE;
   const same = s.origin === s1.origin, noSpot = !!u && !u.searchParams.has('spot');
   const ok = pushed && b.ok && site && same && noSpot;
-  report(ctx, ok, 'c', `${o.text}; URL then ${s1.href.replace(ctx.base, '/hoopuniverse/')}${pushed ? '' : ' (NO ?spot entry)'}; Back to `
-    + `${prev.url.replace(ctx.base, '/hoopuniverse/')}: ${b.text}`
-    + `, URL ${s.href ? s.href.replace(ctx.base, '/hoopuniverse/') : '?'}, ${same ? 'same document' : 'a different document'}`
+  report(ctx, ok, 'c', `${o.text}; URL then ${s1.href.replace(ctx.base, BASE)}${pushed ? '' : ' (NO ?spot entry)'}; Back to `
+    + `${prev.url.replace(ctx.base, BASE)}: ${b.text}`
+    + `, URL ${s.href ? s.href.replace(ctx.base, BASE) : '?'}, ${same ? 'same document' : 'a different document'}`
     + `${site ? '' : ' (LEFT the site)'}${noSpot ? '' : ' (still has ?spot)'}; ${brief(s)}`);
 }
 
@@ -722,7 +723,7 @@ async function scenarioE(ctx) {
   await press(ctx, ex, ey);
   const p = await waitFor(ctx, s => s.href === target && s.ready === 'complete' && s.origin !== arenaOrigin, 30000);
   if (!hit.ok || !p.ok) return report(ctx, false, 'e', `${o.text}; Enter (${ex},${ey}) under it: ${hit.what}; `
-    + `project page ${target.replace(ctx.base, '/hoopuniverse/')} ${p.ok ? 'loaded' : 'NOT loaded after 30 s'}: ${p.s.href || p.s.error}`);
+    + `project page ${target.replace(ctx.base, BASE)} ${p.ok ? 'loaded' : 'NOT loaded after 30 s'}: ${p.s.href || p.s.error}`);
   if (ctx.rec) await ctx.rec.keepAlive();
   await sleep(1500);   // let the project page finish its own start-up (its errors count too)
   const h = await ctx.cdp.send('Page.getNavigationHistory');
@@ -730,14 +731,14 @@ async function scenarioE(ctx) {
   await ctx.cdp.send('Page.navigateToHistoryEntry', { entryId: prev.id });
   // that card, or the overview (card and Whole arena hidden), for two reads in a row, so the first frame of a
   // reload (before ?spot= starts its glide) is not mistaken for the overview
-  const b = await waitFor(ctx, s => s.arena === 'ready' && new URL(s.href).pathname === '/hoopuniverse/'
+  const b = await waitFor(ctx, s => s.arena === 'ready' && new URL(s.href).pathname === BASE
     && ((s.card && s.title === want.title) || (!s.card && !s.home)), LOAD_MS, { stable: 2 });
   if (ctx.rec) await ctx.rec.keepAlive();
   const s = b.s;
   const how = s.origin === arenaOrigin ? 'restored from the back/forward cache' : s.origin ? 'reloaded' : '?';
   const showing = s.card ? `card "${s.title}"` : 'the overview';
-  report(ctx, b.ok, 'e', `${o.text}; Enter under it: ${hit.what} -> ${target.replace(ctx.base, '/hoopuniverse/')} (h1 "${(p.s.h1 || '').trim()}") `
-    + `in ${fmtS(p.ms)}; Back to ${prev.url.replace(ctx.base, '/hoopuniverse/')}: ` + (b.ok ? `arena ready with ${showing} in ${fmtS(b.ms)} (${how})` : `NOT back after ${fmtS(LOAD_MS)}: ${brief(s)}`));
+  report(ctx, b.ok, 'e', `${o.text}; Enter under it: ${hit.what} -> ${target.replace(ctx.base, BASE)} (h1 "${(p.s.h1 || '').trim()}") `
+    + `in ${fmtS(p.ms)}; Back to ${prev.url.replace(ctx.base, BASE)}: ` + (b.ok ? `arena ready with ${showing} in ${fmtS(b.ms)} (${how})` : `NOT back after ${fmtS(LOAD_MS)}: ${brief(s)}`));
 }
 
 const box = r => `(${r.l.toFixed(0)},${r.t.toFixed(0)})-(${r.r.toFixed(0)},${r.b.toFixed(0)})`;
@@ -864,7 +865,7 @@ const ATTACH_BYTES = 10e6;
 
 // ------------------------------------------------------------------ one run per size
 async function runSize(size, opts, origin) {
-  const ctx = { size, base: `${origin}/hoopuniverse/`, failures: 0, errors: [], scen: 'start', slowSeen: new Set(), slowCount: 0,
+  const ctx = { size, base: `${origin}${BASE}`, failures: 0, errors: [], scen: 'start', slowSeen: new Set(), slowCount: 0,
     snaps: 0, pausedMs: 0, origin: null, rec: null, stopAt: opts.stopAt };
   console.log(`== ${size.name}px: ${size.width} x ${size.height}, ${size.touch ? 'touch (Input.dispatchTouchEvent)' : 'mouse (Input.dispatchMouseEvent)'}`
     + `; machine load average ${loadAvg()} (1/5/15 min, ${cpus().length} CPUs) ==`);
@@ -979,7 +980,7 @@ async function main() {
   if (opts.swiftshader) console.log('click_check: --swiftshader: WebGL on the CPU, as render_check.py. A diagnostic, not the check\'s result: on a busy Mac the arena runs at a few fps this way.');
   live.server = await startServer();
   const origin = `http://127.0.0.1:${live.server.address().port}`;
-  console.log(`click_check: serving site/ at ${origin}/hoopuniverse/; spots from projects.json: ${[...EXPECT].map(([k, v]) => `${k} (${v.title})`).join(', ')}`);
+  console.log(`click_check: serving site/ at ${origin}${BASE}; spots from projects.json: ${[...EXPECT].map(([k, v]) => `${k} (${v.title})`).join(', ')}`);
   let failures = 0;
   const outputs = [];
   for (const name of opts.sizes) {

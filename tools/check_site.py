@@ -4,7 +4,8 @@ Fails when a published text file carries local-only content (a local path, a
 "local copy only" note, the model library's name), when a required page is
 missing, when 404.html has a site link that does not start with PAGES_BASE and
 name a file in the site, or when projects.json is not a list of objects or a
-project in it links to a page that does not exist.
+project in it links to a page that does not exist or to a path that is not a
+relative path inside the site (absolute, with "..", or through a link out).
 
 Usage: python3 tools/check_site.py site
 """
@@ -77,6 +78,9 @@ def problems(site: Path) -> list[str]:
                 continue
             href = str(p.get("href", ""))
             target = site / href / "index.html" if href.endswith("/") else site / href
+            if Path(href).is_absolute() or ".." in Path(href).parts or site.resolve() not in target.resolve().parents:
+                found.append(f"projects.json: {p.get('slug')} href {href!r} is not a relative path inside the site")
+                continue
             if not target.is_file():
                 found.append(f"projects.json: {p.get('slug')} href {href!r} has no page")
     return found

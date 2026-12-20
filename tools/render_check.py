@@ -24,7 +24,8 @@ and no request outside the local server; the frame's resource list and the serve
 1280 screenshot is 1400 px tall, so it shows the frame's bottom strip and the stage caption). Nothing is written
 to site/. Without --previews those two are reported as SKIP.
 Exit 0 only if every page passes. An unknown option, an option without its value, a name that is not a shot, or a
-selection that checks no page is a FAIL before anything runs. Usage:
+named shot that would not be checked (preview_page without --previews, home_tour@390) is a FAIL before anything
+runs. Usage:
   python tools/render_check.py [--previews STAGE [--preview-game DATE/ID]] [--shots DIR] [shot name[@1280|@390] ...]
 """
 from __future__ import annotations
@@ -435,9 +436,12 @@ def main(argv: list[str]) -> int:
     except ValueError as err:
         print(f"render_check: FAIL {err}")
         return 2
-    if not planned(only, stage):
-        print(f"render_check: FAIL no page matches {' '.join(sorted(only))}"
-              + ("" if stage else f" ({' and '.join(PREVIEW_SHOTS)} need --previews)"))
+    plan = planned(only, stage)
+    unrun = sorted(a for a in only if not any(a in (n, f"{n}@{w}") for n, w in plan))
+    if not plan or unrun:
+        needs_stage = stage is None and any(a.partition("@")[0] in PREVIEW_SHOTS for a in unrun)
+        print(f"render_check: FAIL nothing to check for {' '.join(unrun)}"
+              + (f" ({' and '.join(PREVIEW_SHOTS)} need --previews)" if needs_stage else ""))
         return 1
     wanted = functools.partial(selected, only)
     shots.mkdir(parents=True, exist_ok=True)

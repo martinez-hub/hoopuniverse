@@ -238,7 +238,8 @@
           fmtDate(d, { weekday: 'long' }), el('br'), fmtDate(d, { month: 'long', day: 'numeric' })),
         list));
     });
-    // One orchestrated moment: every strip opens from 50/50 to its value.
+    // Every strip opens from 50/50 to its value. The width is set two frames later, after the 50% start has been
+    // drawn, so the flex-basis transition runs instead of jumping.
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         box.querySelectorAll('.s-away').forEach(function (s) { s.style.flexBasis = s.getAttribute('data-w') + '%'; });

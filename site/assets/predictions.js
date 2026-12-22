@@ -92,6 +92,31 @@
     });
   }
 
+  // A <details> whose contents, a list of nodes from build(), are made the first time it opens. Until then it holds
+  // `words` as one line of text: a browser that opens a closed <details> for a find-in-page match can still find
+  // them. A click (or Enter on the summary) builds just before it opens, the toggle event covers any other opening.
+  function lazyDetails(cls, summary, words, build) {
+    var top = el('summary', null, summary);
+    var box = el('div', { class: 'lazy' }, words);
+    var node = el('details', { class: cls }, top, box);
+    var built = false;
+    function fill() {
+      if (built) return;
+      built = true;
+      box.textContent = '';
+      try {
+        build().forEach(function (n) { if (n) box.appendChild(n); });
+      } catch (e) {
+        console.error('predictions: details:', e);
+        box.textContent = '';
+        box.appendChild(el('p', { class: 'nba-empty' }, 'This part could not be shown right now.'));
+      }
+    }
+    top.addEventListener('click', fill);
+    node.addEventListener('toggle', function () { if (node.open) fill(); });
+    return node;
+  }
+
   // Tooltip shared by every chart mark.
   var tip = el('div', { class: 'nba-tip', role: 'status', hidden: '' });
   document.body.appendChild(tip);
@@ -118,7 +143,7 @@
       role: 'img',
       'aria-label': home.short + ' ' + pct(g.p_home) + ' to win, ' + away.short + ' ' + pct(pa)
     },
-      el('span', { class: 's-away', 'data-w': (pa * 100).toFixed(2) }),
+      el('span', { class: 's-away', style: 'flex-basis:' + (pa * 100).toFixed(2) + '%' }),
       el('span', { class: 's-home' }),
       el('i', { class: 's-mid', 'aria-hidden': 'true' }),
       g.market && g.market.p_market != null
@@ -180,45 +205,73 @@
     return items;
   }
 
-  function gameCard(data, g) {
+  function matchup(data, g) {
+    return el('h4', { class: 'g-teams' }, team(data, g.away).short, el('span', { class: 'g-at' }, ' at '), team(data, g.home).short);
+  }
+  function tipTime(g) { return el('time', { datetime: g.start }, fmtTime(g.start)); }
+  function rare(g) { return g.novelty >= 0.9; }
+  function playerNames(g) {
+    return g.players.away.concat(g.players.home).map(function (p) { return p.name; }).join(', ');
+  }
+
+  // What a game shows under its heading: the win-probability strip, the projected score, the rare-matchup flag, and
+  // the player lines and injury report to open.
+  function gameBody(data, g) {
     var home = team(data, g.home), away = team(data, g.away);
     var ph = g.points.home, pa = g.points.away;
-    var card = el('article', { class: 'game' },
-      el('header', { class: 'g-head' },
-        el('h4', { class: 'g-teams' }, away.short, el('span', { class: 'g-at' }, ' at '), home.short),
-        el('time', { datetime: g.start }, fmtTime(g.start))
-      ),
-      strip(data, g)
-    );
+    var out = [strip(data, g)];
     if (ph.mid != null && pa.mid != null) {
-      card.appendChild(el('p', { class: 'g-proj' },
+      out.push(el('p', { class: 'g-proj' },
         'Projected score ',
         el('b', null, away.abbr + ' ' + round(pa.mid)), ', ',
         el('b', null, home.abbr + ' ' + round(ph.mid)),
         el('span', { class: 'g-range' }, ' (80% ranges ' + range(pa.lo, pa.hi) + ' and ' + range(ph.lo, ph.hi) + ')')
       ));
     }
-    if (g.novelty >= 0.9) {
+    if (rare(g)) {
       var share = g.novelty >= 0.995 ? 'almost every' : pct(g.novelty) + ' of';
-      card.appendChild(el('p', { class: 'g-flag', title: 'The variance of the model\u2019s Gaussian process for this game, ranked against recent games the model was checked on: how far this game\u2019s inputs sit from the games it learned from.' },
+      out.push(el('p', { class: 'g-flag', title: 'The variance of the model\u2019s Gaussian process for this game, ranked against recent games the model was checked on: how far this game\u2019s inputs sit from the games it learned from.' },
         'Rare matchup: its inputs sit further from the model\u2019s training games than ' + share + ' recent games.'));
     }
-    var players = el('details', { class: 'g-more' },
-      el('summary', null, 'Player projections'),
-      el('div', { class: 'ptables' },
-        playerTable(data, g.players.away, g.away),
-        playerTable(data, g.players.home, g.home)
-      ),
-      el('p', { class: 'nba-note' }, 'Median forecast with the 80% range under it. Players listed out are left off.')
-    );
-    card.appendChild(players);
-    var inj = injuryList(data, g);
-    if (inj.length) {
-      card.appendChild(el('details', { class: 'g-more' },
-        el('summary', null, 'Injury report (' + inj.length + ')'),
-        el('ul', { class: 'injuries' }, inj)));
+    var more = el('div', { class: 'g-mores' }, lazyDetails('g-more', 'Player projections', playerNames(g), function () {
+      return [
+        el('div', { class: 'ptables' },
+          playerTable(data, g.players.away, g.away),
+          playerTable(data, g.players.home, g.home)),
+        el('p', { class: 'nba-note' }, 'Median forecast with the 80% range under it. Players listed out are left off.')
+      ];
+    }));
+    var hurt = (g.injuries.away || []).concat(g.injuries.home || []);
+    if (hurt.length) {
+      more.appendChild(lazyDetails('g-more', 'Injury report (' + hurt.length + ')', hurt.map(function (i) { return i.name; }).join(', '),
+        function () { return [el('ul', { class: 'injuries' }, injuryList(data, g))]; }));
     }
-    return card;
+    out.push(more);
+    return out;
+  }
+
+  function gameCard(data, g) {
+    return el('article', { class: 'game' }, el('header', { class: 'g-head' }, matchup(data, g), tipTime(g)), gameBody(data, g));
+  }
+
+  // A later day's game: one line with the matchup, the pick and the tip time, which opens to the rest of the card.
+  function gameRow(data, g) {
+    var pick = 'No pick yet';
+    if (Number.isFinite(g.p_home)) {
+      var homeFav = g.p_home >= 0.5;
+      pick = team(data, homeFav ? g.home : g.away).abbr + ' ' + pct(homeFav ? g.p_home : 1 - g.p_home);
+    }
+    return lazyDetails('game game-row', el('div', { class: 'row-line' },
+      matchup(data, g), el('span', { class: 'row-pick' }, pick), tipTime(g), rare(g) ? el('span', { class: 'row-rare' }, 'Rare matchup') : null
+    ), playerNames(g), function () { return gameBody(data, g); });
+  }
+
+  // Above a later day's rows: what opening one gives, and which picks were made without a betting line.
+  function rowsNote(games) {
+    var bare = games.filter(function (g) { return !(g.market && g.market.p_market != null) && g.uses_line === false; }).length;
+    return el('p', { class: 'nba-note' }, 'Open a game for its projected score, player lines and injuries.' + (!bare ? ''
+      : bare === games.length ? ' No betting line posted yet: these picks are the model from team form alone.'
+        : ' No betting line posted yet for ' + bare + ' of the ' + games.length + ' games: those picks are the model from team form alone.'));
   }
 
   function renderSlate(data) {
@@ -250,11 +303,12 @@
       if (!byDate[g.date]) { byDate[g.date] = []; order.push(g.date); }
       byDate[g.date].push(g);
     });
-    order.forEach(function (d) {
-      var list = el('div', { class: 'day-games' });
+    // The first day's games are drawn in full; each later day's are one-line rows that open.
+    order.forEach(function (d, i) {
+      var list = el('div', { class: 'day-games' }, i ? rowsNote(byDate[d]) : null);
       byDate[d].forEach(function (g) {
         try {
-          list.appendChild(gameCard(data, g));
+          list.appendChild(i ? gameRow(data, g) : gameCard(data, g));
         } catch (e) {
           console.error('predictions: game ' + g.game_id + ':', e);
           list.appendChild(el('p', { class: 'nba-empty' }, 'This game could not be shown right now.'));
@@ -262,15 +316,8 @@
       });
       box.appendChild(el('div', { class: 'day' },
         el('h3', { class: 'day-date' },
-          fmtDate(d, { weekday: 'long' }), el('br'), fmtDate(d, { month: 'long', day: 'numeric' })),
+          fmtDate(d, { weekday: 'long' }) + ' ', el('br'), fmtDate(d, { month: 'long', day: 'numeric' })),
         list));
-    });
-    // Every strip opens from 50/50 to its value. The width is set two frames later, after the 50% start has been
-    // drawn, so the flex-basis transition runs instead of jumping.
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
-        box.querySelectorAll('.s-away').forEach(function (s) { s.style.flexBasis = s.getAttribute('data-w') + '%'; });
-      });
     });
   }
 
@@ -318,30 +365,44 @@
     }
   }
 
-  function renderResults(data) {
-    var res = document.getElementById('results');
-    res.textContent = '';
-    if (!data.results.length) return;
+  function finalScore(data, r) {
+    return team(data, r.away).abbr + '\u00a0' + round(r.away_pts) + ', ' + team(data, r.home).abbr + '\u00a0' + round(r.home_pts);
+  }
+
+  function resultsTable(data, results) {
     var body = el('tbody');
-    data.results.forEach(function (r) {
-      var home = team(data, r.home), away = team(data, r.away);
-      var pick = r.p_home >= 0.5 ? home : away;
+    results.forEach(function (r) {
+      var pick = team(data, r.p_home >= 0.5 ? r.home : r.away);
       var conf = r.p_home >= 0.5 ? r.p_home : 1 - r.p_home;
       body.appendChild(el('tr', { class: r.correct ? 'hit' : 'miss' },
         el('td', { class: 'mono' }, fmtDate(r.date, { month: 'short', day: 'numeric' })),
-        el('td', null, away.abbr + ' ' + round(r.away_pts) + ', ' + home.abbr + ' ' + round(r.home_pts)),
+        el('td', { class: 'fin' }, finalScore(data, r)),
         el('td', null, pick.abbr + ' ' + pct(conf), r.backfilled ? el('span', { class: 'bf-tag', title: 'Predicted after the game, using only what was known before tip-off' }, ' after') : null),
         el('td', null, r.pred_away_pts == null ? '–' : round(r.pred_away_pts) + '–' + round(r.pred_home_pts)),
         el('td', { class: 'res' }, r.correct ? 'Right' : 'Wrong')
       ));
     });
-    res.appendChild(el('h3', { class: 'sub-h' }, 'The last seven days'));
-    res.appendChild(el('div', { class: 'table-scroll' }, el('table', { class: 'rtable' },
+    return el('div', { class: 'table-scroll' }, el('table', { class: 'rtable' },
       el('thead', null, el('tr', null,
         el('th', { scope: 'col' }, 'Date'), el('th', { scope: 'col' }, 'Final'),
         el('th', { scope: 'col' }, 'Model pick'), el('th', { scope: 'col' }, 'Projected score'),
         el('th', { scope: 'col' }, 'Result'))),
-      body)));
+      body));
+  }
+
+  // The first date in the list (the newest) is shown; the games of the other dates open from one line.
+  function renderResults(data) {
+    var res = document.getElementById('results');
+    res.textContent = '';
+    if (!data.results.length) return;
+    var first = data.results.filter(function (r) { return r.date === data.results[0].date; });
+    var rest = data.results.filter(function (r) { return r.date !== data.results[0].date; });
+    res.appendChild(el('h3', { class: 'sub-h' }, 'The last seven days'));
+    res.appendChild(resultsTable(data, first));
+    if (rest.length) {
+      res.appendChild(lazyDetails('g-more', 'Earlier games (' + rest.length + ')',
+        rest.map(function (r) { return finalScore(data, r); }).join('; '), function () { return [resultsTable(data, rest)]; }));
+    }
   }
 
   // ---------------------------------------------------------------- backtest
@@ -501,6 +562,16 @@
     document.getElementById('stamp').textContent =
       'The predictions could not be loaded right now. Reload the page, or check back after the next update.';
     document.getElementById('slate').textContent = '';
+    settle('failed');
+  }
+
+  // index.html starts <main> as data-state="loading", which holds the slate's space and keeps the sections after it
+  // out of the page, so the games push nothing down (predictions.css). An address that names one of those sections
+  // is followed once they are there.
+  function settle(state) {
+    root.setAttribute('data-state', state);
+    var target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
+    if (target && target !== root && !window.scrollY) target.scrollIntoView();
   }
 
   // Each part renders on its own, so a field missing from one part leaves the others on the page. A part that
@@ -518,6 +589,7 @@
         if (part[0] !== 'stamp') box.appendChild(el('p', { class: 'nba-empty' }, 'This part could not be shown right now.'));
       }
     });
+    settle('ready');
   }, fail);
 
   // A 404 means no backtest has been published; anything else (network, bad JSON, a render error) is logged.

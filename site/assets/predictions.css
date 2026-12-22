@@ -1,8 +1,18 @@
 /* Predictions page (predictions/index.html), on top of hu.css's tokens and type. */
-.nba-stamp{ font-family:var(--font-mono); font-size:.76rem; color:var(--faint); margin:-1rem 0 2.5rem; }
+#nba{ min-height:100vh; }   /* the footer starts below the screen, whatever loads */
+#nba > .lead{ margin-bottom:.4rem; }
+.about-model p{ font-size:1.05rem; color:var(--muted); max-width:72ch; margin-bottom:.8rem; }
+.nba-stamp{ font-family:var(--font-mono); font-size:.76rem; color:var(--faint); margin:.6rem 0 2rem; }
 .nba-note{ color:var(--muted); font-size:1rem; max-width:68ch; margin:-.6rem 0 1.4rem; }
 .nba-empty{ color:var(--muted); font-style:italic; padding:1.2rem 0 2rem; border-top:1px solid var(--line); }
 #nba section{ margin-bottom:3.5rem; }
+#nba .section-title{ scroll-margin-top:calc(var(--nav-h) + 1rem); }
+/* While latest.json loads, the slate holds a screen of space and the sections after it are out of the page, so nothing
+   on screen moves when the games arrive. If it fails, the parts it fills would be empty, so they are left out. */
+#nba[data-state="loading"] .slate{ min-height:100vh; }
+#nba[data-state="loading"] section ~ section, #nba[data-state="failed"] .from-latest{ display:none; }
+#nba[data-state="failed"] .nba-stamp{ font-family:var(--font-body); font-size:1.08rem; color:var(--text); }   /* it holds the error message */
+@media (scripting:none){ #nba[data-state="loading"] section ~ section{ display:block; } #nba[data-state="loading"] .slate{ min-height:0; } }
 .sub-h{ font-family:var(--font-display); font-weight:500; font-size:1.25rem; margin:2rem 0 .8rem; }
 
 /* slate: one row per ET date, date on the rail */
@@ -20,7 +30,8 @@
 /* the win-probability strip: away share on the left, home on the right */
 .strip{ position:relative; display:flex; gap:2px; height:14px; }
 .strip > span{ display:block; height:100%; border-radius:4px; }
-.s-away{ flex:0 0 50%; transition:flex-basis 1s cubic-bezier(.2,.7,.2,1); }
+.s-away{ flex:0 0 50%; animation:strip-open 1s cubic-bezier(.2,.7,.2,1); }   /* opens from 50/50 to its own flex-basis */
+@keyframes strip-open{ from{ flex-basis:50%; } }
 .s-home{ flex:1 1 0; }
 .fav-home .s-home, .fav-away .s-away{ background:var(--accent); }
 .fav-home .s-away, .fav-away .s-home{ background:color-mix(in srgb,var(--muted) 22%,var(--bg)); }
@@ -32,17 +43,35 @@
 .s-mkt{ position:absolute; top:-5px; bottom:-5px; width:3px; margin-left:-1.5px; border-radius:2px; background:var(--text); box-shadow:0 0 0 2px var(--bg); }
 .strip-mkt{ margin-top:.25rem; font-family:var(--font-mono); font-size:.72rem; color:var(--faint); display:flex; align-items:center; gap:.45rem; }
 .mkt-key{ display:inline-block; width:3px; height:.8rem; border-radius:2px; background:var(--text); }
-@media (prefers-reduced-motion:reduce){ .s-away{ transition:none; } }
+@media (prefers-reduced-motion:reduce){ .s-away{ animation:none; } }
 
 .g-proj{ margin-top:.8rem; font-size:1.05rem; }
 .g-proj b{ font-weight:600; font-variant-numeric:lining-nums tabular-nums; }
 .g-range{ color:var(--muted); font-size:.95rem; }
 .g-flag{ margin-top:.45rem; font-family:var(--font-mono); font-size:.74rem; color:var(--muted); }
 .g-flag::before{ content:""; display:inline-block; width:.5rem; height:.5rem; margin-right:.5rem; border:1.5px solid var(--accent); border-radius:50%; vertical-align:.05rem; }
-.g-more{ margin-top:.7rem; }
-.g-more summary{ cursor:pointer; font-family:var(--font-mono); font-size:.78rem; color:var(--accent); width:max-content; max-width:100%; }
-.g-more summary:focus-visible, .pt:focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
-.g-more[open] summary{ margin-bottom:.8rem; }
+/* the two closed summaries share a line; an open one takes the full width */
+.g-mores{ display:flex; flex-wrap:wrap; gap:0 1.6rem; margin-top:.4rem; }
+.g-mores .g-more[open]{ flex:0 0 100%; min-width:0; }
+.g-more summary{ cursor:pointer; font-family:var(--font-mono); font-size:.78rem; color:var(--accent); width:max-content; max-width:100%; padding:.35rem 0; }
+.g-more summary:focus-visible, .game-row > summary:focus-visible, .pt:focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
+.g-more[open] summary{ margin-bottom:.5rem; }
+
+/* a later day's game: a one-line summary over the rest of its card */
+.day-games > .nba-note{ margin:0 0 .6rem; font-size:.95rem; }
+.day-games .game-row{ padding:0; margin:0; }
+.game-row > summary{ list-style:none; cursor:pointer; padding:.6rem 0; }
+.game-row > summary::-webkit-details-marker{ display:none; }
+.row-line{ display:grid; grid-template-columns:1rem minmax(0,1fr) 6.5rem 6rem; gap:0 .8rem; align-items:baseline; }
+.row-line::before{ content:""; width:.45rem; height:.45rem; border:solid var(--accent); border-width:0 2px 2px 0; transform:translateY(-.15rem) rotate(-45deg); }
+.game-row[open] > summary .row-line::before{ transform:translateY(-.25rem) rotate(45deg); }
+.game-row > summary:hover .g-teams{ color:var(--accent); }
+.row-line .g-teams{ font-size:1.15rem; }
+.row-pick{ font-family:var(--font-mono); font-size:.84rem; font-weight:500; color:var(--accent); font-variant-numeric:tabular-nums; }
+.row-line time, .row-rare{ font-family:var(--font-mono); font-size:.76rem; color:var(--faint); }
+.row-line time{ text-align:right; }
+.row-rare{ grid-column:2 / -1; }
+.game-row > .lazy{ padding:.3rem 0 1.4rem 1.8rem; }
 .ptables{ display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; }
 .injuries{ list-style:none; columns:2; column-gap:2rem; font-size:.98rem; }
 .injuries li{ break-inside:avoid; padding:.15rem 0; }
@@ -61,6 +90,8 @@
 .ptable td .v, .btable td .v{ display:block; font-family:var(--font-mono); font-size:.84rem; }
 .ptable td .r, .btable td .r{ display:block; font-family:var(--font-mono); font-size:.68rem; color:var(--faint); }
 .rtable td{ font-size:.98rem; }
+.rtable td{ white-space:nowrap; }
+.rtable td.fin{ white-space:normal; }   /* breaks between the teams: a team and its score stay together */
 .rtable .res{ font-family:var(--font-mono); font-size:.76rem; }
 .rtable .hit .res{ color:var(--accent); }
 .rtable .miss .res{ color:var(--faint); }
@@ -97,10 +128,17 @@
 @media(max-width:760px){
   .day{ grid-template-columns:1fr; gap:.6rem; }
   .day-date{ position:static; }
+  .day-date br{ display:none; }
+  .nba-stamp{ min-height:3.2em; }   /* two lines, the length of the loaded stamp */
+  .row-line{ grid-template-columns:.8rem minmax(0,1fr) auto; gap:0 .5rem; }
+  .row-line time{ grid-column:2; text-align:left; }
+  .row-rare{ grid-column:3; }
+  .game-row > .lazy{ padding-left:0; }
   .ptables{ grid-template-columns:1fr; }
   .injuries{ columns:1; }
   .facts{ grid-template-columns:1fr; gap:.1rem; }
   .facts dd{ margin-bottom:.6rem; }
   .calib-fig{ grid-template-columns:1fr; }
+  .rtable th, .rtable td{ padding-left:.3rem; padding-right:.3rem; }
   .g-teams{ font-size:1.25rem; }
 }

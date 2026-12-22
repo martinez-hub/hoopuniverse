@@ -82,6 +82,18 @@ section{ margin-bottom:3.5rem; }
 .pv-day{ margin-bottom:2.5rem; }
 .pv-day .section-title{ font-size:1.2rem; }
 .pv-tip{ font-family:var(--font-mono); font-size:.8rem; color:var(--faint); font-variant-numeric:tabular-nums; }
+#previews{ min-height:calc(100vh - 8rem); }   /* keeps the footer below the screen, so the list does not push it away as it loads */
+#previews-lead strong{ color:var(--text); }
+.pv-date{ font-weight:400; color:var(--muted); }
+.pv-none{ color:var(--muted); margin-bottom:1.6rem; }
+.pv-day .cards{ grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); gap:.7rem; }
+/* one card: the two teams' marks, then the matchup over the tip time and the "simulated" label */
+.pv-card{ display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:.2rem .7rem; padding:.75rem .9rem .75rem .8rem; }
+.pv-card .card-title{ grid-column:2 / -1; font-size:1.12rem; line-height:1.25; }
+.pv-marks{ grid-row:1 / 3; display:grid; gap:3px; }
+.pv-marks b{ min-width:3rem; padding:.12rem .4rem; border:1px solid color-mix(in srgb,var(--text) 28%,transparent); border-radius:5px; background:var(--surface-2);
+  font-family:var(--font-mono); font-size:.72rem; font-weight:500; line-height:1.35; text-align:center; }
+.pv-sim{ font-family:var(--font-mono); font-size:.72rem; font-weight:500; color:var(--accent-ink); }
 
 /* about */
 .prose p, .prose li{ font-size:1.08rem; max-width:70ch; }

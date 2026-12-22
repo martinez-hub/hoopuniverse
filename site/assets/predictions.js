@@ -214,8 +214,15 @@
     return g.players.away.concat(g.players.home).map(function (p) { return p.name; }).join(', ');
   }
 
-  // What a game shows under its heading: the win-probability strip, the projected score, the rare-matchup flag, and
-  // the player lines and injury report to open.
+  // The projected margin in words, from the home team's projected points less the away team's, before rounding: the
+  // rounded scores can hide it.
+  function margin(away, home, d) {
+    if (d === 0) return 'even';
+    return (d > 0 ? home : away).abbr + ' by ' + (Math.abs(d) < 0.5 ? 'under half a point' : num(Math.abs(d)));
+  }
+
+  // What a game shows under its heading: the win-probability strip, the projected score and margin, the rare-matchup
+  // flag, and the player lines and injury report to open.
   function gameBody(data, g) {
     var home = team(data, g.home), away = team(data, g.away);
     var ph = g.points.home, pa = g.points.away;
@@ -227,6 +234,7 @@
         el('b', null, home.abbr + ' ' + round(ph.mid)),
         el('span', { class: 'g-range' }, ' (80% ranges ' + range(pa.lo, pa.hi) + ' and ' + range(ph.lo, ph.hi) + ')')
       ));
+      out.push(el('p', { class: 'g-margin' }, 'Projected margin ', el('b', null, margin(away, home, ph.mid - pa.mid))));
     }
     if (rare(g)) {
       var share = g.novelty >= 0.995 ? 'almost every' : pct(g.novelty) + ' of';
@@ -377,7 +385,7 @@
       body.appendChild(el('tr', { class: r.correct ? 'hit' : 'miss' },
         el('td', { class: 'mono' }, fmtDate(r.date, { month: 'short', day: 'numeric' })),
         el('td', { class: 'fin' }, finalScore(data, r)),
-        el('td', null, pick.abbr + ' ' + pct(conf), r.backfilled ? el('span', { class: 'bf-tag', title: 'Predicted after the game, using only what was known before tip-off' }, ' after') : null),
+        el('td', { class: 'pk' }, pick.abbr + ' ' + pct(conf), r.backfilled ? el('span', { class: 'bf-tag', title: 'Predicted after the game, using only what was known before tip-off' }, ' after') : null),
         el('td', null, r.pred_away_pts == null ? '–' : round(r.pred_away_pts) + '–' + round(r.pred_home_pts)),
         el('td', { class: 'res' }, r.correct ? 'Right' : 'Wrong')
       ));
@@ -411,7 +419,7 @@
   function seasonLabel(s) { return (s - 1) + '–' + String(s).slice(2); }
 
   function calibrationChart(points) {
-    var W = 320, H = 320, P = 40, S = W - P - 12;
+    var W = 320, H = 320, P = 50, S = W - P - 18;
     var x = function (v) { return P + v * S; };
     var y = function (v) { return H - P - v * S; };
     var chart = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'calib', role: 'img',
@@ -441,6 +449,19 @@
     return chart;
   }
 
+  // How often the model was right in each third of the backtest games, from the most ordinary to the rarest matchups,
+  // and which way that goes, read from the percentages as they are shown.
+  function noveltyText(thirds) {
+    var a = thirds.map(function (t) { return Math.round(t.accuracy * 100); });
+    var trend = a[0] > a[1] && a[1] > a[2] ? 'the rarer the matchup, the less often it was right'
+      : a[0] < a[1] && a[1] < a[2] ? 'the rarer the matchup, the more often it was right'
+        : 'how often it was right did not steadily rise or fall with rarity';
+    return 'Sorted by how unusual a game\u2019s inputs are to the model (its Gaussian-process variance), it picked ' + a[0] +
+      '% of the most ordinary third correctly, ' + a[1] + '% of the middle third and ' + a[2] + '% of the rarest third: ' + trend +
+      '. The probabilities stayed calibrated in every third (calibration error at most ' +
+      num(Math.max(thirds[0].ece, thirds[1].ece, thirds[2].ece), 3) + ').';
+  }
+
   function renderBacktest(bt) {
     var box = document.getElementById('backtest');
     box.textContent = '';
@@ -465,17 +486,11 @@
       el('table', { class: 'btable' }, el('thead', null, head), body)));
 
     var nov = w.by_novelty || [];
-    var novText = nov.length === 3
-      ? 'Sorted by how unusual a game\u2019s inputs are to the model (its Gaussian-process variance), it picked ' + pct(nov[0].accuracy) +
-        ' of the most ordinary third correctly, ' + pct(nov[1].accuracy) + ' of the middle third and ' +
-        pct(nov[2].accuracy) + ' of the rarest third. The rarest games are mostly lopsided matchups, which are easier to call, and the probabilities stayed calibrated in every third (calibration error at most ' +
-        num(Math.max(nov[0].ece, nov[1].ece, nov[2].ece), 3) + ').'
-      : '';
     var calib = el('figure', { class: 'calib-fig' },
       calibrationChart(w.reliability_market_model || w.reliability),
       el('figcaption', null,
         'Calibration of ' + (w.reliability_market_model ? 'the Gaussian-process model with the line' : 'the Gaussian-process model') + ' over every backtest game. When it says the home team has a 70% chance, the home team should win about 70% of those games; dots on the dashed line mean the probabilities can be taken at face value. ',
-        novText));
+        nov.length === 3 ? noveltyText(nov) : ''));
     box.appendChild(calib);
 
     var f = bt.forecast, z = bt.forecast_zero_shot;
@@ -522,6 +537,7 @@
     var m = data.models, w = m.winner, f = m.forecast, d = data.data;
     var box = document.getElementById('method');
     box.textContent = '';
+    var tuning = fineTuneParagraph(f.fine_tune);
     var paras = [
       el('p', null, el('b', null, 'Data. '),
         'Every regular-season, play-in and playoff game since ' + d.first_season + ', ' +
@@ -529,15 +545,16 @@
         ' player appearances, pulled from ESPN’s public scoreboard data. A scheduled job adds the night’s games early each morning and refreshes the injury report late each afternoon, Eastern time.'),
       el('p', null, el('b', null, 'Winner. '),
         'Each game is described by ' + w.features.length + ' numbers computed only from what was known before tip-off: Elo ratings, recent offensive and defensive efficiency, the four factors, rest and back-to-backs, and each roster\u2019s expected strength, from player plus-minus ratings weighted by projected minutes and each player\u2019s chance of playing in the NBA\u2019s official injury report. A neural network (' +
-        w.embedding + ') embeds those numbers and a Gaussian-process head turns the embedding into a win probability, shrinking it toward 50% when a matchup looks unlike its training data.' +
+        w.embedding + ') embeds those numbers' + (w.mirrored ? ', plus one that marks which side has home court,' : '') + ' and a Gaussian-process head turns the embedding into a win probability, shrinking it toward 50% when a matchup looks unlike its training data.' +
         (w.mirrored ? ' Each training game is used twice, once from each team\u2019s side, and each prediction averages the two views, so the model treats home and away teams consistently.' : '') +
         ' It is retrained at every update on ' +
         w.trained_on.toLocaleString('en-US') + ' games.' +
         (w.stacked ? ' When a betting line is posted, a second Gaussian-process head takes two inputs, the line\u2019s win probability (several sportsbooks\u2019 median, bookmaker margin removed) and the team-form model\u2019s, and its output is the published pick. Over three seasons that model matched the closing line within noise and did not beat it, nor the opening line: what the features know, the betting market has largely priced in already.' : '')),
       el('p', null, el('b', null, 'Scores and stat lines. '),
         'TimesFM 2.5 reads each team’s points, and each rotation player’s points, rebounds, assists and threes, as a time series of up to ' +
-        f.context + ' games and forecasts the next one without any training on basketball. Its XReg mode first fits a ridge regression on home or away, the opponent’s defensive rating and rest days, and TimesFM forecasts what that regression leaves over. A game\u2019s projected score is TimesFM\u2019s total for the two teams, split so the margin matches the win probability, converted to points the way betting lines convert a spread into odds. Each team\u2019s series alone picks winners poorly: from 2021\u201322 to 2025\u201326, in the games where TimesFM\u2019s split and the win model picked different winners, the win model was right 63% of the time, and the split score missed by 0.2 to 0.35 fewer points per team every season. The 2.5 checkpoint is used because its weights are Apache-2.0 licensed; TimesFM 3.0’s weights are licensed only for non-production use.'),
-      fineTuneParagraph(f.fine_tune),
+        f.context + ' games and forecasts the next one. The released model does this without any training on basketball' +
+        (tuning ? '; the daily fine-tuning below retrains only its output head, on NBA series' : '') + '. Its XReg mode first fits a ridge regression on home or away, the opponent’s defensive rating and rest days, and TimesFM forecasts what that regression leaves over. A game\u2019s projected score is TimesFM\u2019s total for the two teams, split so the margin matches the win probability, converted to points the way betting lines convert a spread into odds. Each team\u2019s series alone picks winners poorly: from 2021\u201322 to 2025\u201326, in the games where TimesFM\u2019s split and the win model picked different winners, the win model was right 63% of the time, and the split score missed by 0.2 to 0.35 fewer points per team every season. The 2.5 checkpoint is used because its weights are Apache-2.0 licensed; TimesFM 3.0’s weights are licensed only for non-production use.'),
+      tuning,
       el('p', null, el('b', null, 'Code. '),
         'The pipeline, the data and every published prediction are in ',
         el('a', { class: 'ulink', href: REPO, target: '_blank' }, 'martinez-hub/nbaPredicts'), '.')

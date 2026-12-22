@@ -495,3 +495,72 @@ test('the page still explains the model and says the picks are for fun', () => {
   assert.match(HTML, /<p class="lead">[^<]*For fun, not betting advice\.<\/p>/);
   assert.match(HTML, /Predictions are for fun, not betting advice/);
 });
+
+test('the calibration caption says which way accuracy goes with rarity, from the numbers', async () => {
+  const caption = async (...acc) => {
+    const by_novelty = acc.map((accuracy, tercile) => ({ tercile, n: 1320, accuracy, ece: [0.0248, 0.0298, 0.0173][tercile] }));
+    const p = await load({ latest: latest(), backtest: { winner: { ...backtest.winner, by_novelty } } });
+    return text(findAll(p.ids.backtest, n => n.tag === 'figcaption')[0]);
+  };
+  const falling = await caption(0.7464, 0.6576, 0.6192);
+  assert.match(falling, /picked 75% of the most ordinary third correctly, 66% of the middle third and 62% of the rarest third: the rarer the matchup, the less often it was right\. The probabilities stayed calibrated in every third \(calibration error at most 0\.030\)\.$/);
+  assert.match(await caption(0.61, 0.66, 0.75), /: the rarer the matchup, the more often it was right\./);
+  // mixed, and steps too small to show in the percentages
+  for (const acc of [[0.70, 0.62, 0.66], [0.62, 0.70, 0.66], [0.664, 0.661, 0.62], [0.66, 0.66, 0.66]]) {
+    assert.match(await caption(...acc), /: how often it was right did not steadily rise or fall with rarity\./, String(acc));
+  }
+  assert.doesNotMatch(falling, /lopsided|easier/);
+});
+
+test('the method text accounts for the network\'s extra input, and for TimesFM\'s retrained head', async () => {
+  const method = async (winner, forecast) => {
+    const base = latest().models;
+    return (await load({ latest: latest({ models: { winner: { ...base.winner, ...winner }, forecast: { ...base.forecast, ...forecast } } }) })).text('method');
+  };
+  const fine_tune = { used: false, mae_ratio: 0.9997, holdout_games: 150 };
+  const both = await method({ mirrored: true }, { fine_tune });
+  assert.match(both, /embeds those numbers, plus one that marks which side has home court, and a Gaussian-process head/);
+  assert.match(both, /The released model does this without any training on basketball; the daily fine-tuning below retrains only its output head, on NBA series\. Its XReg/);
+  assert.match(both, /Daily fine-tuning\./);
+  const neither = await method({ mirrored: false }, { fine_tune: null });
+  assert.match(neither, /embeds those numbers and a Gaussian-process head/);
+  assert.match(neither, /The released model does this without any training on basketball\. Its XReg/);
+  assert.doesNotMatch(neither, /fine-tuning/);
+});
+
+test('the projected margin comes from the scores before rounding', async () => {
+  const shown = async (away, home) => {
+    const points = { home: { mid: home, lo: 98, hi: 129 }, away: { mid: away, lo: 98, hi: 128 } };
+    const p = await load({ latest: latest({ games: [game('2026-12-20', '2026-12-21T00:30:00Z', { points })] }) });
+    return findAll(p.ids.slate, hasClass('g-margin')).map(text);
+  };
+  assert.deepEqual(await shown(113.053, 113.2991), ['Projected margin LAL by under half a point']);
+  assert.deepEqual(await shown(113.3, 113.053), ['Projected margin BOS by under half a point']);
+  assert.deepEqual(await shown(113.5991, 115.9977), ['Projected margin LAL by 2.4']);
+  assert.deepEqual(await shown(118.1088, 112.8288), ['Projected margin BOS by 5.3']);
+  assert.deepEqual(await shown(110, 110.5), ['Projected margin LAL by 0.5']);
+  assert.deepEqual(await shown(110, 110), ['Projected margin even']);
+  assert.deepEqual(await shown(null, 110), []);
+});
+
+test('on a narrow phone the results table gives up padding and lets the pick, then the date, take two lines', async () => {
+  const narrow = CSS.slice(CSS.indexOf('@media(max-width:380px){'), CSS.indexOf('@media(max-width:340px){'));
+  assert.match(narrow, /\.rtable th, \.rtable td,[^{]*\{ padding-left:\.25rem; padding-right:\.25rem; \}/);
+  assert.match(narrow, /\.rtable td\.pk\{ white-space:normal; \}/);
+  assert.match(CSS.slice(CSS.indexOf('@media(max-width:340px){')), /\.rtable td\.mono\{ white-space:normal; \}/);
+  const p = await load({ latest: latest() });
+  assert.deepEqual(findAll(p.ids.results, n => n.tag === 'td').map(n => n.className), ['mono', 'fin', 'pk', '', 'res']);
+});
+
+test('the note under the player tables clears them, and the calibration labels are readable and apart', async () => {
+  assert.match(CSS, /\.ptables \+ \.nba-note\{ margin-top:\.7rem; \}/);
+  const size = cls => Number(CSS.match(new RegExp(`\\.calib \\.${cls}\\{[^}]*font-size:([\\d.]+)px`))[1]);
+  // 320 units wide, drawn 288px wide on a 320px screen
+  for (const cls of ['tick', 'axis']) assert.ok(size(cls) * 288 / 320 >= 11, cls);
+  const p = await load({ latest: latest(), backtest });
+  const labels = findAll(p.ids.backtest, n => n.tag === 'text');
+  const observed = Number(labels.find(n => text(n) === 'Observed').attrs.x);   // turned on its side: x is its baseline
+  const left = labels.filter(n => n.attrs['text-anchor'] === 'end').map(n => n.attrs.x - (text(n) === '100%' ? 0 : text(n).length * 0.6 * size('tick')));
+  assert.equal(left.length, 5);
+  for (const x of left) assert.ok(x > observed + 0.25 * size('axis'), `a tick label starts at ${x}`);
+});

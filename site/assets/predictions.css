@@ -6,7 +6,7 @@
 .nba-note{ color:var(--muted); font-size:1rem; max-width:68ch; margin:-.6rem 0 1.4rem; }
 .nba-empty{ color:var(--muted); font-style:italic; padding:1.2rem 0 2rem; border-top:1px solid var(--line); }
 #nba section{ margin-bottom:3.5rem; }
-#nba .section-title{ scroll-margin-top:calc(var(--nav-h) + 1rem); }
+#nba .section-title{ scroll-margin-top:.5rem; }   /* on top of hu.css's scroll-padding */
 /* While latest.json loads, the slate holds a screen of space and the sections after it are out of the page, so nothing
    on screen moves when the games arrive. If it fails, the parts it fills would be empty, so they are left out. */
 #nba[data-state="loading"] .slate{ min-height:100vh; }
@@ -47,6 +47,8 @@
 
 .g-proj{ margin-top:.8rem; font-size:1.05rem; }
 .g-proj b{ font-weight:600; font-variant-numeric:lining-nums tabular-nums; }
+.g-margin{ font-size:1.05rem; }
+.g-margin b{ font-weight:600; font-variant-numeric:lining-nums tabular-nums; }
 .g-range{ color:var(--muted); font-size:.95rem; }
 .g-flag{ margin-top:.45rem; font-family:var(--font-mono); font-size:.74rem; color:var(--muted); }
 .g-flag::before{ content:""; display:inline-block; width:.5rem; height:.5rem; margin-right:.5rem; border:1.5px solid var(--accent); border-radius:50%; vertical-align:.05rem; }
@@ -73,6 +75,7 @@
 .row-rare{ grid-column:2 / -1; }
 .game-row > .lazy{ padding:.3rem 0 1.4rem 1.8rem; }
 .ptables{ display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; }
+.ptables + .nba-note{ margin-top:.7rem; }
 .injuries{ list-style:none; columns:2; column-gap:2rem; font-size:.98rem; }
 .injuries li{ break-inside:avoid; padding:.15rem 0; }
 .i-team{ font-family:var(--font-mono); font-size:.74rem; color:var(--faint); }
@@ -109,8 +112,9 @@
 .calib{ width:100%; height:auto; overflow:visible; }
 .calib .grid{ stroke:var(--line); stroke-width:1; }
 .calib .ref{ stroke:var(--muted); stroke-width:1; stroke-dasharray:4 4; }
-.calib .tick{ font-family:var(--font-mono); font-size:10px; fill:var(--faint); }
-.calib .axis{ font-family:var(--font-mono); font-size:11px; fill:var(--muted); }
+/* the chart is drawn 320 units wide and shrinks to 288px on a 320px screen: 12.5 units stay above 11px there */
+.calib .tick{ font-family:var(--font-mono); font-size:12.5px; fill:var(--faint); }
+.calib .axis{ font-family:var(--font-mono); font-size:12.5px; fill:var(--muted); }
 .calib .dot{ fill:var(--accent); stroke:var(--bg); stroke-width:2; }
 .calib .hit-area{ fill:transparent; }
 .calib .pt{ cursor:default; }
@@ -142,3 +146,9 @@
   .rtable th, .rtable td{ padding-left:.3rem; padding-right:.3rem; }
   .g-teams{ font-size:1.25rem; }
 }
+/* the tables fit a 360px and a 320px screen without scrolling: the pick, then the date, may take two lines like the final score */
+@media(max-width:380px){
+  .ptable th, .ptable td, .rtable th, .rtable td, .btable th, .btable td{ padding-left:.25rem; padding-right:.25rem; }
+  .rtable td.pk{ white-space:normal; }
+}
+@media(max-width:340px){ .rtable td.mono{ white-space:normal; } }

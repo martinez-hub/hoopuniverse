@@ -250,3 +250,29 @@ test('hu.css: a jump to <main> (the skip link, Plain list) lands below the stick
     assert.ok(navH[k] >= heights[k] && navH[k] <= heights[k] + 16, `${k}: --nav-h ${navH[k]}px for a ${heights[k].toFixed(1)}px nav`);
   }
 });
+
+test('hu.css: an item reached with Shift+Tab stops below the sticky nav', () => {
+  assert.equal(own('html')['scroll-padding-top'], 'calc(var(--nav-h) + .5rem)');
+  // a jump to a section adds its own scroll margin to that, so it must not count the nav again
+  assert.match(read('assets/predictions.css'), /#nba \.section-title\{ scroll-margin-top:\.5rem; \}/);
+});
+
+test('links in the nav, the footers and the project bar are at least 24px tall', () => {
+  const lh = parseFloat(own('body')['line-height']);
+  // an inline link's box is only as tall as its font's glyphs; as a block it takes the whole line
+  assert.equal(own('.nav-menu a').display, 'inline-block');
+  assert.ok(16 * lh >= 24);
+  const pad = px(own('.footer-inner a').padding.split(' ')[0]);   // the links are flex items, so blocks
+  assert.ok(px(own('.footer-inner')['font-size']) * lh + 2 * pad >= 24);
+  assert.equal(own('.footer-inner a').margin, `-${own('.footer-inner a').padding}`, 'the footer keeps its height');
+
+  const shell = read('assets/project-shell.css');
+  const decls = sel => Object.fromEntries(shell.split('\n').find(l => l.startsWith(sel + '{')).slice(sel.length + 1, -1).split(';').map(d => [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 1)]));
+  const bar = decls('.hu-bar a'), foot = decls('.hu-foot a');
+  assert.equal(bar.display, 'inline-flex');
+  assert.ok(parseFloat(bar['min-height']) >= 24);
+  assert.ok(parseFloat(bar['min-height']) + 1 <= parseFloat(decls('.hu-bar').height), 'the bar keeps its height');
+  assert.equal(foot.display, 'inline-block');
+  assert.ok(parseFloat(foot['font-size']) * parseFloat(foot['line-height']) + 2 * parseFloat(foot.padding) >= 24);
+  assert.equal(foot.margin, `-${foot.padding}`);
+});

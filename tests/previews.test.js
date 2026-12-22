@@ -206,3 +206,17 @@ test('the list keeps the footer below the screen while it loads, so nothing is p
   const css = readFileSync(new URL('../site/assets/hu.css', import.meta.url), 'utf8');
   assert.match(css, /#previews\{ min-height:calc\(100vh - 8rem\); \}/);
 });
+
+test('when the script itself does not load, the page stops saying it is loading', () => {
+  const page = readFileSync(new URL('../site/previews/index.html', import.meta.url), 'utf8');
+  const tag = page.match(/<script type="module" src="\.\.\/assets\/previews\.js" onerror="([^"]+)"><\/script>/);
+  assert.ok(tag, 'the script tag has an onerror handler');
+  assert.match(page, /<div id="previews"[^>]*><p class="empty">Loading the previews\.<\/p><\/div>/);
+  const line = { textContent: 'Loading the previews.' }, attrs = { 'aria-busy': 'true' };
+  const box = { children: [line], setAttribute(k, v) { attrs[k] = v; } };
+  new Function('document', tag[1])({ getElementById: id => (id === 'previews' ? box : null) });
+  assert.match(line.textContent, /could not be loaded/);
+  assert.equal(attrs['aria-busy'], 'false');
+  // render_check.py looks for UNAVAILABLE in the page to see that previews.js ran, so the page itself must not hold it
+  assert.ok(!page.includes(UNAVAILABLE));
+});

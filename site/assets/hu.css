@@ -2,6 +2,7 @@
    Type: Bricolage Grotesque (display + body), IBM Plex Mono (numbers, labels). */
 *{ margin:0; padding:0; box-sizing:border-box; }
 @media (prefers-reduced-motion:no-preference){ html{ scroll-behavior:smooth; } }
+html{ scroll-padding-top:calc(var(--nav-h) + .5rem); }   /* an item focused with Shift+Tab stops below the sticky nav, not behind it */
 :root{ --font-display:'Bricolage Grotesque',system-ui,sans-serif; --font-body:'Bricolage Grotesque',system-ui,sans-serif;
   --font-mono:'IBM Plex Mono',ui-monospace,monospace; --radius:14px;
   --nav-h:4rem; }   /* at least the sticky nav's height: 32px controls + .9rem padding each side + 1px border */
@@ -31,7 +32,7 @@ main:focus{ outline:none; }   /* tabindex=-1: the skip link and a click on its t
   letter-spacing:-.02em; color:var(--text); text-decoration:none; }
 .brand img{ width:26px; height:26px; }
 .nav-menu{ list-style:none; display:flex; align-items:center; gap:1.6rem; }
-.nav-menu a{ color:var(--muted); text-decoration:none; font-weight:500; }
+.nav-menu a{ display:inline-block; color:var(--muted); text-decoration:none; font-weight:500; }
 .nav-menu a:hover, .nav-menu a.active{ color:var(--text); }
 .nav-menu a.active{ box-shadow:inset 0 -2px 0 var(--accent); }
 .toggle{ font-family:var(--font-mono); font-size:.75rem; background:none; border:1px solid var(--line); color:var(--muted);
@@ -105,7 +106,7 @@ section{ margin-bottom:3.5rem; }
 footer{ border-top:1px solid var(--line); }
 .footer-inner{ max-width:1080px; margin:0 auto; padding:1.4rem 2.5rem; display:flex; flex-wrap:wrap; gap:.4rem 1.6rem;
   font-family:var(--font-mono); font-size:.72rem; color:var(--faint); }
-.footer-inner a{ color:var(--faint); }
+.footer-inner a{ color:var(--faint); padding:.4rem 0; margin:-.4rem 0; }   /* a 31px tap target in an 18px line */
 
 /* Every page's nav collapses into the burger below 880px: home's inline row (brand, Plain list, four links and the
    toggle) needs about 810px. */

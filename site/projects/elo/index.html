@@ -53,8 +53,8 @@ h3 { font-size: 15px; margin: 18px 0 6px; }
 p { margin: 6px 0; }
 .label { color: var(--ink-2); margin: 0 0 10px; }
 .sub { color: var(--ink-2); font-size: 14px; }
-nav { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; margin: 8px 0 4px; }
-nav a { color: var(--ink-2); }
+nav { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 14px; margin: 8px 0 4px; }
+nav a { display: inline-block; padding: 4px 0; color: var(--ink-2); }
 section { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px;
   padding: 18px 18px 14px; margin: 18px 0; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 8px; font-size: 14px; }
@@ -70,6 +70,7 @@ button[aria-pressed="true"] { background: var(--wash); border-color: var(--ink-2
 .pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 6px 0 4px; }
 .pickbar input { flex: 0 1 280px; min-width: 0; }
 #pickCount { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#pickNote button { min-height: 24px; padding: 0 8px; }
 #pickNote { min-height: 20px; margin: 4px 0 6px; }
 .grp-title { font-size: 12px; color: var(--ink-2); margin: 10px 0 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -99,8 +100,9 @@ button[aria-pressed="true"] { background: var(--wash); border-color: var(--ink-2
 #lineChart { height: 420px; }
 #haWin, #haMargin { height: 260px; }
 .chart svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: pan-y; }
-.chart #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; }
-.chart svg:focus { outline: 2px solid var(--axis); outline-offset: 2px; }
+.chart .say { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0 12px 26px 56px; text-align: center; font-size: 14px; color: var(--ink); pointer-events: none; }
+.chart svg:focus { outline: none; }
+.chart svg:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
 .tick text, .axis-label { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
 .gridline { stroke: var(--grid); stroke-width: 1; }
 .refline { stroke: var(--axis); stroke-width: 1; }
@@ -109,6 +111,7 @@ button[aria-pressed="true"] { background: var(--wash); border-color: var(--ink-2
 .tooltip { position: absolute; pointer-events: none; z-index: 3; min-width: 180px; max-width: 320px;
   background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 8px 10px; font-size: 12.5px; line-height: 1.35; }
+.tooltip.held { pointer-events: auto; }
 .tooltip .when { color: var(--ink-2); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
 .tooltip .row { display: grid; grid-template-columns: 14px auto 1fr; gap: 0 6px; align-items: baseline; margin: 2px 0; }
 .tooltip .k { width: 12px; height: 2px; border-radius: 1px; align-self: center; }
@@ -128,7 +131,8 @@ details { margin: 8px 0; }
 summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
 .method li { margin: 3px 0; }
 #errors { color: var(--err); font-size: 13px; white-space: pre-wrap; }
-#errors:empty { display: none; }
+#oops { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--err); border-radius: 8px; }
+#oops p { margin: 0; }
 #render-status { font-size: 11px; color: var(--muted); }
 footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
 @media (max-width: 620px) {
@@ -145,12 +149,14 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
   .legend.many .item { font-size: 12px; box-shadow: inset 0 -4px 0 var(--c); }
   #lineChart { height: 300px; }
   #haWin, #haMargin { height: 220px; }
+  .tooltip { min-width: 0; max-width: 100%; padding: 6px 8px; font-size: 12px; }
+  .tooltip .row { margin: 0; }
   .eras { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
   .pickbar input { flex: 1 1 150px; }
   #pickNote { min-height: 40px; }  /* two lines, so a short message does not move the chips */
   .chips { display: grid; grid-template-columns: repeat(4, 1fr); }
   .chip { flex-direction: column; justify-content: center; gap: 0; min-height: 46px; padding: 2px; line-height: 1.25; }
-  .chip .nm { font-size: 10.5px; color: var(--ink-2); }
+  .chip .nm { font-size: 11px; color: var(--ink-2); }
   summary { padding: 8px 0; }
   table { font-size: 12.5px; }
   th { white-space: normal; font-size: 11.5px; }
@@ -171,7 +177,9 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
 }
 @media (max-width: 380px) {
   table { font-size: 12px; }
-  .chip .nm { font-size: 10px; }
+  .chips { gap: 4px; }
+  .chip { padding: 2px 0; }
+  .chip .nm { letter-spacing: -0.02em; }
   .eras button { font-size: 13px; padding: 4px 2px; }
 }
 </style>
@@ -181,20 +189,21 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
   (function () {
     function put(msg) {
       window.__errs.push(String(msg));
-      var el = document.getElementById('errors');
-      if (el) el.textContent = window.__errs.join('\n');
+      show();
+    }
+    function show() {
+      var el = document.getElementById('errors'), box = document.getElementById('oops');
+      if (el && window.__errs.length) { el.textContent = window.__errs.join('\n'); box.hidden = false; }
     }
     window.__putErr = put;
     window.addEventListener('error', function (e) {
+      if (e && e.target && e.target !== window && e.target.src && e.target.getAttribute('data-retry')) return;  // the picker answers for its own files
       if (e && e.target && e.target !== window && e.target.src) put('resource failed to load: ' + e.target.src);
       else put('error: ' + (e && e.message ? e.message : e) + (e && e.lineno ? ' (line ' + e.lineno + ')' : ''));
     }, true);
     window.addEventListener('unhandledrejection', function (e) { put('unhandled rejection: ' + (e && e.reason)); });
     // errors raised before #errors is parsed (e.g. a head resource that failed to load) are written out here
-    document.addEventListener('DOMContentLoaded', function () {
-      var el = document.getElementById('errors');
-      if (el && window.__errs.length) el.textContent = window.__errs.join('\n');
-    });
+    document.addEventListener('DOMContentLoaded', show);
   })();
 </script>
 <script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script><link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/project-shell.css"><meta name="description" content="Eighty seasons of NBA team strength: every franchise's Elo rating, the best teams ever, the biggest upsets and home advantage."><style>#render-status{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}.tables2>div{min-width:0;}</style></head>
@@ -206,7 +215,8 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
     <a href="#lines">Franchise strength</a><a href="#best">Best teams ever</a><a href="#upsets">Biggest upsets</a>
     <a href="#home">Home advantage</a><a href="#champions">Champions</a><a href="#method">Method and credits</a>
   </nav>
-  <div id="errors" role="alert"></div>
+  <div id="oops" role="alert" hidden><p>Part of this page did not load. Reload the page to try again.</p>
+    <details><summary>Details</summary><div id="errors"></div></details></div>
 </header>
 <main>
 <section id="lines" aria-labelledby="h-lines">
@@ -214,9 +224,9 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
   <p class="sub">Elo rating after every game, 1946-47 to the latest completed game, regular season and playoffs.
     1500 is about average; a 100-point edge is worth about a 64% chance of winning on a neutral floor.</p>
   <div class="legend" id="legend" role="group" aria-label="Franchises on the chart; press one to take it off"><button type="button" class="item" data-slot="0" aria-label="Take BOS Celtics off the chart"><span class="key"></span><b>BOS</b><span class="nm">Celtics</span><span class="x" aria-hidden="true">×</span></button><button type="button" class="item" data-slot="1" aria-label="Take LAL Lakers off the chart"><span class="key"></span><b>LAL</b><span class="nm">Lakers</span><span class="x" aria-hidden="true">×</span></button><button type="button" class="item" data-slot="2" aria-label="Take GSW Warriors off the chart"><span class="key"></span><b>GSW</b><span class="nm">Warriors</span><span class="x" aria-hidden="true">×</span></button><button type="button" class="item" data-slot="3" aria-label="Take CHI Bulls off the chart"><span class="key"></span><b>CHI</b><span class="nm">Bulls</span><span class="x" aria-hidden="true">×</span></button></div>
-  <div class="chart" id="lineChart"><p class="note" id="loading">Loading the ratings data&hellip;</p></div>
+  <div class="chart" id="lineChart"><p class="say" id="loading">Loading the ratings data&hellip;</p></div>
   <div class="marks"><span><i class="dot fill"></i>NBA/BAA title</span><span><i class="dot"></i>ABA title</span>
-    <span>Point at the chart, or use the arrow keys on it, to read any date.</span></div>
+    <span>Tap the chart, point at it, or use the arrow keys on it, to read any date.</span></div>
   <div class="filters" role="group" aria-label="Range">
     <span>Seasons</span>
     <div class="eras">
@@ -231,67 +241,67 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
   <h3>Choose franchises</h3>
   <p class="sub">Pick up to eight franchises. Teams are labelled by their latest code; the tooltip shows the code used that season.</p>
   <div class="pickbar">
-    <input type="search" id="franSearch" placeholder="Code or name" aria-label="Find a franchise by code or name; Enter picks the first match" autocomplete="off" spellcheck="false" enterkeyhint="done">
+    <input type="search" id="franSearch" placeholder="City or name" aria-label="Find a franchise by city, name or code; Enter picks the first match" autocomplete="off" spellcheck="false" enterkeyhint="done">
     <button type="button" id="clearSel">Clear all</button>
     <span id="pickCount">4 of 8 picked</span>
   </div>
-  <p class="note" id="pickNote" role="status">Type a code or name and press Enter, or press a franchise below.</p>
-  <div class="chips" role="group" aria-label="Current franchises"><label class="chip" id="chip-Hawks" data-slot="" title="Hawks, 1949-50 to 2026-27 (codes: TRI, MLH, STL, ATL)"><input type="checkbox" id="fr-Hawks" value="Hawks" aria-label="ATL Hawks" autocomplete="off"><b>ATL</b> <span class="nm">Hawks</span></label>
-      <label class="chip on" id="chip-Celtics" data-slot="0" title="Celtics, 1946-47 to 2026-27"><input type="checkbox" id="fr-Celtics" value="Celtics" aria-label="BOS Celtics" autocomplete="off" checked><b>BOS</b> <span class="nm">Celtics</span></label>
-      <label class="chip" id="chip-Nets" data-slot="" title="Nets, 1967-68 to 2026-27 (codes: NJA, NYA, NYN, NJN, BRK)"><input type="checkbox" id="fr-Nets" value="Nets" aria-label="BRK Nets" autocomplete="off"><b>BRK</b> <span class="nm">Nets</span></label>
-      <label class="chip on" id="chip-Bulls" data-slot="3" title="Bulls, 1966-67 to 2026-27"><input type="checkbox" id="fr-Bulls" value="Bulls" aria-label="CHI Bulls" autocomplete="off" checked><b>CHI</b> <span class="nm">Bulls</span></label>
-      <label class="chip" id="chip-Hornets" data-slot="" title="Hornets, 2004-05 to 2026-27 (codes: CHA, CHO)"><input type="checkbox" id="fr-Hornets" value="Hornets" aria-label="CHO Hornets" autocomplete="off"><b>CHO</b> <span class="nm">Hornets</span></label>
-      <label class="chip" id="chip-Cavaliers" data-slot="" title="Cavaliers, 1970-71 to 2026-27"><input type="checkbox" id="fr-Cavaliers" value="Cavaliers" aria-label="CLE Cavaliers" autocomplete="off"><b>CLE</b> <span class="nm">Cavaliers</span></label>
-      <label class="chip" id="chip-Mavericks" data-slot="" title="Mavericks, 1980-81 to 2026-27"><input type="checkbox" id="fr-Mavericks" value="Mavericks" aria-label="DAL Mavericks" autocomplete="off"><b>DAL</b> <span class="nm">Mavericks</span></label>
-      <label class="chip" id="chip-Nuggets" data-slot="" title="Nuggets, 1967-68 to 2026-27 (codes: DNR, DNA, DEN)"><input type="checkbox" id="fr-Nuggets" value="Nuggets" aria-label="DEN Nuggets" autocomplete="off"><b>DEN</b> <span class="nm">Nuggets</span></label>
-      <label class="chip" id="chip-Pistons" data-slot="" title="Pistons, 1948-49 to 2026-27 (codes: FTW, DET)"><input type="checkbox" id="fr-Pistons" value="Pistons" aria-label="DET Pistons" autocomplete="off"><b>DET</b> <span class="nm">Pistons</span></label>
-      <label class="chip on" id="chip-Warriors" data-slot="2" title="Warriors, 1946-47 to 2026-27 (codes: PHW, SFW, GSW)"><input type="checkbox" id="fr-Warriors" value="Warriors" aria-label="GSW Warriors" autocomplete="off" checked><b>GSW</b> <span class="nm">Warriors</span></label>
-      <label class="chip" id="chip-Rockets" data-slot="" title="Rockets, 1967-68 to 2026-27 (codes: SDR, HOU)"><input type="checkbox" id="fr-Rockets" value="Rockets" aria-label="HOU Rockets" autocomplete="off"><b>HOU</b> <span class="nm">Rockets</span></label>
-      <label class="chip" id="chip-Pacers" data-slot="" title="Pacers, 1967-68 to 2026-27 (codes: INA, IND)"><input type="checkbox" id="fr-Pacers" value="Pacers" aria-label="IND Pacers" autocomplete="off"><b>IND</b> <span class="nm">Pacers</span></label>
-      <label class="chip" id="chip-Clippers" data-slot="" title="Clippers, 1970-71 to 2026-27 (codes: BUF, SDC, LAC)"><input type="checkbox" id="fr-Clippers" value="Clippers" aria-label="LAC Clippers" autocomplete="off"><b>LAC</b> <span class="nm">Clippers</span></label>
-      <label class="chip on" id="chip-Lakers" data-slot="1" title="Lakers, 1948-49 to 2026-27 (codes: MNL, LAL)"><input type="checkbox" id="fr-Lakers" value="Lakers" aria-label="LAL Lakers" autocomplete="off" checked><b>LAL</b> <span class="nm">Lakers</span></label>
-      <label class="chip" id="chip-Grizzlies" data-slot="" title="Grizzlies, 1995-96 to 2026-27 (codes: VAN, MEM)"><input type="checkbox" id="fr-Grizzlies" value="Grizzlies" aria-label="MEM Grizzlies" autocomplete="off"><b>MEM</b> <span class="nm">Grizzlies</span></label>
-      <label class="chip" id="chip-Heat" data-slot="" title="Heat, 1988-89 to 2026-27"><input type="checkbox" id="fr-Heat" value="Heat" aria-label="MIA Heat" autocomplete="off"><b>MIA</b> <span class="nm">Heat</span></label>
-      <label class="chip" id="chip-Bucks" data-slot="" title="Bucks, 1968-69 to 2026-27"><input type="checkbox" id="fr-Bucks" value="Bucks" aria-label="MIL Bucks" autocomplete="off"><b>MIL</b> <span class="nm">Bucks</span></label>
-      <label class="chip" id="chip-Timberwolves" data-slot="" title="Timberwolves, 1989-90 to 2026-27"><input type="checkbox" id="fr-Timberwolves" value="Timberwolves" aria-label="MIN Timberwolves" autocomplete="off"><b>MIN</b> <span class="nm">Timberwolves</span></label>
-      <label class="chip" id="chip-Pelicans" data-slot="" title="Pelicans, 1988-89 to 2026-27 (codes: CHH, NOH, NOK, NOP)"><input type="checkbox" id="fr-Pelicans" value="Pelicans" aria-label="NOP Pelicans" autocomplete="off"><b>NOP</b> <span class="nm">Pelicans</span></label>
-      <label class="chip" id="chip-Knicks" data-slot="" title="Knicks, 1946-47 to 2026-27"><input type="checkbox" id="fr-Knicks" value="Knicks" aria-label="NYK Knicks" autocomplete="off"><b>NYK</b> <span class="nm">Knicks</span></label>
-      <label class="chip" id="chip-Thunder" data-slot="" title="Thunder, 1967-68 to 2026-27 (codes: SEA, OKC)"><input type="checkbox" id="fr-Thunder" value="Thunder" aria-label="OKC Thunder" autocomplete="off"><b>OKC</b> <span class="nm">Thunder</span></label>
-      <label class="chip" id="chip-Magic" data-slot="" title="Magic, 1989-90 to 2026-27"><input type="checkbox" id="fr-Magic" value="Magic" aria-label="ORL Magic" autocomplete="off"><b>ORL</b> <span class="nm">Magic</span></label>
-      <label class="chip" id="chip-Sixers" data-slot="" title="Sixers, 1949-50 to 2026-27 (codes: SYR, PHI)"><input type="checkbox" id="fr-Sixers" value="Sixers" aria-label="PHI Sixers" autocomplete="off"><b>PHI</b> <span class="nm">Sixers</span></label>
-      <label class="chip" id="chip-Suns" data-slot="" title="Suns, 1968-69 to 2026-27"><input type="checkbox" id="fr-Suns" value="Suns" aria-label="PHO Suns" autocomplete="off"><b>PHO</b> <span class="nm">Suns</span></label>
-      <label class="chip" id="chip-Trailblazers" data-slot="" title="Trailblazers, 1970-71 to 2026-27"><input type="checkbox" id="fr-Trailblazers" value="Trailblazers" aria-label="POR Trailblazers" autocomplete="off"><b>POR</b> <span class="nm">Trailblazers</span></label>
-      <label class="chip" id="chip-Kings" data-slot="" title="Kings, 1948-49 to 2026-27 (codes: ROC, CIN, KCO, KCK, SAC)"><input type="checkbox" id="fr-Kings" value="Kings" aria-label="SAC Kings" autocomplete="off"><b>SAC</b> <span class="nm">Kings</span></label>
-      <label class="chip" id="chip-Spurs" data-slot="" title="Spurs, 1967-68 to 2026-27 (codes: DLC, TEX, SAA, SAS)"><input type="checkbox" id="fr-Spurs" value="Spurs" aria-label="SAS Spurs" autocomplete="off"><b>SAS</b> <span class="nm">Spurs</span></label>
-      <label class="chip" id="chip-Raptors" data-slot="" title="Raptors, 1995-96 to 2026-27"><input type="checkbox" id="fr-Raptors" value="Raptors" aria-label="TOR Raptors" autocomplete="off"><b>TOR</b> <span class="nm">Raptors</span></label>
-      <label class="chip" id="chip-Jazz" data-slot="" title="Jazz, 1974-75 to 2026-27 (codes: NOJ, UTA)"><input type="checkbox" id="fr-Jazz" value="Jazz" aria-label="UTA Jazz" autocomplete="off"><b>UTA</b> <span class="nm">Jazz</span></label>
-      <label class="chip" id="chip-Wizards" data-slot="" title="Wizards, 1961-62 to 2026-27 (codes: CHP, CHZ, BAL, CAP, WSB, WAS)"><input type="checkbox" id="fr-Wizards" value="Wizards" aria-label="WAS Wizards" autocomplete="off"><b>WAS</b> <span class="nm">Wizards</span></label></div>
+  <p class="note" id="pickNote" role="status">Type a city, name or code, old ones too, and press Enter. Or press a franchise below.</p>
+  <div class="chips" role="group" aria-label="Current franchises"><label class="chip" id="chip-Hawks" data-slot="" title="Tri-Cities Blackhawks, Milwaukee Hawks, St. Louis Hawks, Atlanta Hawks. 1949-50 to 2026-27 (codes: TRI, MLH, STL, ATL)"><input type="checkbox" id="fr-Hawks" value="Hawks" aria-label="ATL Hawks" autocomplete="off"><b>ATL</b> <span class="nm">Hawks</span></label>
+      <label class="chip on" id="chip-Celtics" data-slot="0" title="Boston Celtics. 1946-47 to 2026-27"><input type="checkbox" id="fr-Celtics" value="Celtics" aria-label="BOS Celtics" autocomplete="off" checked><b>BOS</b> <span class="nm">Celtics</span></label>
+      <label class="chip" id="chip-Nets" data-slot="" title="New Jersey Americans, New York Nets, New Jersey Nets, Brooklyn Nets. 1967-68 to 2026-27 (codes: NJA, NYA, NYN, NJN, BRK)"><input type="checkbox" id="fr-Nets" value="Nets" aria-label="BRK Nets" autocomplete="off"><b>BRK</b> <span class="nm">Nets</span></label>
+      <label class="chip on" id="chip-Bulls" data-slot="3" title="Chicago Bulls. 1966-67 to 2026-27"><input type="checkbox" id="fr-Bulls" value="Bulls" aria-label="CHI Bulls" autocomplete="off" checked><b>CHI</b> <span class="nm">Bulls</span></label>
+      <label class="chip" id="chip-Hornets" data-slot="" title="Charlotte Bobcats, Charlotte Hornets. 2004-05 to 2026-27 (codes: CHA, CHO)"><input type="checkbox" id="fr-Hornets" value="Hornets" aria-label="CHO Hornets" autocomplete="off"><b>CHO</b> <span class="nm">Hornets</span></label>
+      <label class="chip" id="chip-Cavaliers" data-slot="" title="Cleveland Cavaliers. 1970-71 to 2026-27"><input type="checkbox" id="fr-Cavaliers" value="Cavaliers" aria-label="CLE Cavaliers" autocomplete="off"><b>CLE</b> <span class="nm">Cavaliers</span></label>
+      <label class="chip" id="chip-Mavericks" data-slot="" title="Dallas Mavericks. 1980-81 to 2026-27"><input type="checkbox" id="fr-Mavericks" value="Mavericks" aria-label="DAL Mavericks" autocomplete="off"><b>DAL</b> <span class="nm">Mavericks</span></label>
+      <label class="chip" id="chip-Nuggets" data-slot="" title="Denver Rockets, Denver Nuggets. 1967-68 to 2026-27 (codes: DNR, DNA, DEN)"><input type="checkbox" id="fr-Nuggets" value="Nuggets" aria-label="DEN Nuggets" autocomplete="off"><b>DEN</b> <span class="nm">Nuggets</span></label>
+      <label class="chip" id="chip-Pistons" data-slot="" title="Fort Wayne Pistons, Detroit Pistons. 1948-49 to 2026-27 (codes: FTW, DET)"><input type="checkbox" id="fr-Pistons" value="Pistons" aria-label="DET Pistons" autocomplete="off"><b>DET</b> <span class="nm">Pistons</span></label>
+      <label class="chip on" id="chip-Warriors" data-slot="2" title="Philadelphia Warriors, San Francisco Warriors, Golden State Warriors. 1946-47 to 2026-27 (codes: PHW, SFW, GSW)"><input type="checkbox" id="fr-Warriors" value="Warriors" aria-label="GSW Warriors" autocomplete="off" checked><b>GSW</b> <span class="nm">Warriors</span></label>
+      <label class="chip" id="chip-Rockets" data-slot="" title="San Diego Rockets, Houston Rockets. 1967-68 to 2026-27 (codes: SDR, HOU)"><input type="checkbox" id="fr-Rockets" value="Rockets" aria-label="HOU Rockets" autocomplete="off"><b>HOU</b> <span class="nm">Rockets</span></label>
+      <label class="chip" id="chip-Pacers" data-slot="" title="Indiana Pacers. 1967-68 to 2026-27 (codes: INA, IND)"><input type="checkbox" id="fr-Pacers" value="Pacers" aria-label="IND Pacers" autocomplete="off"><b>IND</b> <span class="nm">Pacers</span></label>
+      <label class="chip" id="chip-Clippers" data-slot="" title="Buffalo Braves, San Diego Clippers, Los Angeles Clippers. 1970-71 to 2026-27 (codes: BUF, SDC, LAC)"><input type="checkbox" id="fr-Clippers" value="Clippers" aria-label="LAC Clippers" autocomplete="off"><b>LAC</b> <span class="nm">Clippers</span></label>
+      <label class="chip on" id="chip-Lakers" data-slot="1" title="Minneapolis Lakers, Los Angeles Lakers. 1948-49 to 2026-27 (codes: MNL, LAL)"><input type="checkbox" id="fr-Lakers" value="Lakers" aria-label="LAL Lakers" autocomplete="off" checked><b>LAL</b> <span class="nm">Lakers</span></label>
+      <label class="chip" id="chip-Grizzlies" data-slot="" title="Vancouver Grizzlies, Memphis Grizzlies. 1995-96 to 2026-27 (codes: VAN, MEM)"><input type="checkbox" id="fr-Grizzlies" value="Grizzlies" aria-label="MEM Grizzlies" autocomplete="off"><b>MEM</b> <span class="nm">Grizzlies</span></label>
+      <label class="chip" id="chip-Heat" data-slot="" title="Miami Heat. 1988-89 to 2026-27"><input type="checkbox" id="fr-Heat" value="Heat" aria-label="MIA Heat" autocomplete="off"><b>MIA</b> <span class="nm">Heat</span></label>
+      <label class="chip" id="chip-Bucks" data-slot="" title="Milwaukee Bucks. 1968-69 to 2026-27"><input type="checkbox" id="fr-Bucks" value="Bucks" aria-label="MIL Bucks" autocomplete="off"><b>MIL</b> <span class="nm">Bucks</span></label>
+      <label class="chip" id="chip-Timberwolves" data-slot="" title="Minnesota Timberwolves. 1989-90 to 2026-27"><input type="checkbox" id="fr-Timberwolves" value="Timberwolves" aria-label="MIN Timberwolves" autocomplete="off"><b>MIN</b> <span class="nm">Timberwolves</span></label>
+      <label class="chip" id="chip-Pelicans" data-slot="" title="Charlotte Hornets, New Orleans Hornets, Oklahoma City Hornets, New Orleans Pelicans. 1988-89 to 2026-27 (codes: CHH, NOH, NOK, NOP)"><input type="checkbox" id="fr-Pelicans" value="Pelicans" aria-label="NOP Pelicans" autocomplete="off"><b>NOP</b> <span class="nm">Pelicans</span></label>
+      <label class="chip" id="chip-Knicks" data-slot="" title="New York Knicks. 1946-47 to 2026-27"><input type="checkbox" id="fr-Knicks" value="Knicks" aria-label="NYK Knicks" autocomplete="off"><b>NYK</b> <span class="nm">Knicks</span></label>
+      <label class="chip" id="chip-Thunder" data-slot="" title="Seattle SuperSonics, Oklahoma City Thunder. 1967-68 to 2026-27 (codes: SEA, OKC)"><input type="checkbox" id="fr-Thunder" value="Thunder" aria-label="OKC Thunder" autocomplete="off"><b>OKC</b> <span class="nm">Thunder</span></label>
+      <label class="chip" id="chip-Magic" data-slot="" title="Orlando Magic. 1989-90 to 2026-27"><input type="checkbox" id="fr-Magic" value="Magic" aria-label="ORL Magic" autocomplete="off"><b>ORL</b> <span class="nm">Magic</span></label>
+      <label class="chip" id="chip-Sixers" data-slot="" title="Syracuse Nationals, Philadelphia 76ers. 1949-50 to 2026-27 (codes: SYR, PHI)"><input type="checkbox" id="fr-Sixers" value="Sixers" aria-label="PHI Sixers" autocomplete="off"><b>PHI</b> <span class="nm">Sixers</span></label>
+      <label class="chip" id="chip-Suns" data-slot="" title="Phoenix Suns. 1968-69 to 2026-27"><input type="checkbox" id="fr-Suns" value="Suns" aria-label="PHO Suns" autocomplete="off"><b>PHO</b> <span class="nm">Suns</span></label>
+      <label class="chip" id="chip-Trailblazers" data-slot="" title="Portland Trail Blazers. 1970-71 to 2026-27"><input type="checkbox" id="fr-Trailblazers" value="Trailblazers" aria-label="POR Trailblazers" autocomplete="off"><b>POR</b> <span class="nm">Trailblazers</span></label>
+      <label class="chip" id="chip-Kings" data-slot="" title="Rochester Royals, Cincinnati Royals, Kansas City-Omaha Kings, Kansas City Kings, Sacramento Kings. 1948-49 to 2026-27 (codes: ROC, CIN, KCO, KCK, SAC)"><input type="checkbox" id="fr-Kings" value="Kings" aria-label="SAC Kings" autocomplete="off"><b>SAC</b> <span class="nm">Kings</span></label>
+      <label class="chip" id="chip-Spurs" data-slot="" title="Dallas Chaparrals, Texas Chaparrals, San Antonio Spurs. 1967-68 to 2026-27 (codes: DLC, TEX, SAA, SAS)"><input type="checkbox" id="fr-Spurs" value="Spurs" aria-label="SAS Spurs" autocomplete="off"><b>SAS</b> <span class="nm">Spurs</span></label>
+      <label class="chip" id="chip-Raptors" data-slot="" title="Toronto Raptors. 1995-96 to 2026-27"><input type="checkbox" id="fr-Raptors" value="Raptors" aria-label="TOR Raptors" autocomplete="off"><b>TOR</b> <span class="nm">Raptors</span></label>
+      <label class="chip" id="chip-Jazz" data-slot="" title="New Orleans Jazz, Utah Jazz. 1974-75 to 2026-27 (codes: NOJ, UTA)"><input type="checkbox" id="fr-Jazz" value="Jazz" aria-label="UTA Jazz" autocomplete="off"><b>UTA</b> <span class="nm">Jazz</span></label>
+      <label class="chip" id="chip-Wizards" data-slot="" title="Chicago Packers, Chicago Zephyrs, Baltimore Bullets, Capital Bullets, Washington Bullets, Washington Wizards. 1961-62 to 2026-27 (codes: CHP, CHZ, BAL, CAP, WSB, WAS)"><input type="checkbox" id="fr-Wizards" value="Wizards" aria-label="WAS Wizards" autocomplete="off"><b>WAS</b> <span class="nm">Wizards</span></label></div>
   <details id="oldFran"><summary>Older franchises: 15 defunct NBA and BAA, 8 ABA only</summary>
     <div class="grp-title">Defunct NBA and BAA franchises</div>
-    <div class="chips" role="group" aria-label="Defunct NBA and BAA franchises"><label class="chip" id="chip-Packers" data-slot="" title="Packers, 1949-50 to 1949-50"><input type="checkbox" id="fr-Packers" value="Packers" aria-label="AND Packers" autocomplete="off"><b>AND</b> <span class="nm">Packers</span></label>
-      <label class="chip" id="chip-Baltimore" data-slot="" title="Baltimore, 1947-48 to 1953-54"><input type="checkbox" id="fr-Baltimore" value="Baltimore" aria-label="BLB Baltimore" autocomplete="off"><b>BLB</b> <span class="nm">Baltimore</span></label>
-      <label class="chip" id="chip-Stags" data-slot="" title="Stags, 1946-47 to 1949-50"><input type="checkbox" id="fr-Stags" value="Stags" aria-label="CHS Stags" autocomplete="off"><b>CHS</b> <span class="nm">Stags</span></label>
-      <label class="chip" id="chip-Rebels" data-slot="" title="Rebels, 1946-47 to 1946-47"><input type="checkbox" id="fr-Rebels" value="Rebels" aria-label="CLR Rebels" autocomplete="off"><b>CLR</b> <span class="nm">Rebels</span></label>
-      <label class="chip" id="chip-Denver" data-slot="" title="Denver, 1949-50 to 1949-50"><input type="checkbox" id="fr-Denver" value="Denver" aria-label="DNN Denver" autocomplete="off"><b>DNN</b> <span class="nm">Denver</span></label>
-      <label class="chip" id="chip-Falcons" data-slot="" title="Falcons, 1946-47 to 1946-47"><input type="checkbox" id="fr-Falcons" value="Falcons" aria-label="DTF Falcons" autocomplete="off"><b>DTF</b> <span class="nm">Falcons</span></label>
-      <label class="chip" id="chip-Jets" data-slot="" title="Jets, 1948-49 to 1948-49"><input type="checkbox" id="fr-Jets" value="Jets" aria-label="INJ Jets" autocomplete="off"><b>INJ</b> <span class="nm">Jets</span></label>
-      <label class="chip" id="chip-Olympians" data-slot="" title="Olympians, 1949-50 to 1952-53"><input type="checkbox" id="fr-Olympians" value="Olympians" aria-label="INO Olympians" autocomplete="off"><b>INO</b> <span class="nm">Olympians</span></label>
-      <label class="chip" id="chip-Ironmen" data-slot="" title="Ironmen, 1946-47 to 1946-47"><input type="checkbox" id="fr-Ironmen" value="Ironmen" aria-label="PIT Ironmen" autocomplete="off"><b>PIT</b> <span class="nm">Ironmen</span></label>
-      <label class="chip" id="chip-Steamrollers" data-slot="" title="Steamrollers, 1946-47 to 1948-49"><input type="checkbox" id="fr-Steamrollers" value="Steamrollers" aria-label="PRO Steamrollers" autocomplete="off"><b>PRO</b> <span class="nm">Steamrollers</span></label>
-      <label class="chip" id="chip-Redskins" data-slot="" title="Redskins, 1949-50 to 1949-50"><input type="checkbox" id="fr-Redskins" value="Redskins" aria-label="SHE Redskins" autocomplete="off"><b>SHE</b> <span class="nm">Redskins</span></label>
-      <label class="chip" id="chip-Bombers" data-slot="" title="Bombers, 1946-47 to 1949-50"><input type="checkbox" id="fr-Bombers" value="Bombers" aria-label="STB Bombers" autocomplete="off"><b>STB</b> <span class="nm">Bombers</span></label>
-      <label class="chip" id="chip-Huskies" data-slot="" title="Huskies, 1946-47 to 1946-47"><input type="checkbox" id="fr-Huskies" value="Huskies" aria-label="TRH Huskies" autocomplete="off"><b>TRH</b> <span class="nm">Huskies</span></label>
-      <label class="chip" id="chip-Waterloo" data-slot="" title="Waterloo, 1949-50 to 1949-50"><input type="checkbox" id="fr-Waterloo" value="Waterloo" aria-label="WAT Waterloo" autocomplete="off"><b>WAT</b> <span class="nm">Waterloo</span></label>
-      <label class="chip" id="chip-Capitols" data-slot="" title="Capitols, 1946-47 to 1950-51"><input type="checkbox" id="fr-Capitols" value="Capitols" aria-label="WSC Capitols" autocomplete="off"><b>WSC</b> <span class="nm">Capitols</span></label></div>
+    <div class="chips" role="group" aria-label="Defunct NBA and BAA franchises"><label class="chip" id="chip-Packers" data-slot="" title="Anderson Packers. 1949-50 to 1949-50"><input type="checkbox" id="fr-Packers" value="Packers" aria-label="AND Packers" autocomplete="off"><b>AND</b> <span class="nm">Packers</span></label>
+      <label class="chip" id="chip-Baltimore" data-slot="" title="Baltimore Bullets. 1947-48 to 1953-54"><input type="checkbox" id="fr-Baltimore" value="Baltimore" aria-label="BLB Baltimore" autocomplete="off"><b>BLB</b> <span class="nm">Baltimore</span></label>
+      <label class="chip" id="chip-Stags" data-slot="" title="Chicago Stags. 1946-47 to 1949-50"><input type="checkbox" id="fr-Stags" value="Stags" aria-label="CHS Stags" autocomplete="off"><b>CHS</b> <span class="nm">Stags</span></label>
+      <label class="chip" id="chip-Rebels" data-slot="" title="Cleveland Rebels. 1946-47 to 1946-47"><input type="checkbox" id="fr-Rebels" value="Rebels" aria-label="CLR Rebels" autocomplete="off"><b>CLR</b> <span class="nm">Rebels</span></label>
+      <label class="chip" id="chip-Denver" data-slot="" title="Denver Nuggets. 1949-50 to 1949-50"><input type="checkbox" id="fr-Denver" value="Denver" aria-label="DNN Denver" autocomplete="off"><b>DNN</b> <span class="nm">Denver</span></label>
+      <label class="chip" id="chip-Falcons" data-slot="" title="Detroit Falcons. 1946-47 to 1946-47"><input type="checkbox" id="fr-Falcons" value="Falcons" aria-label="DTF Falcons" autocomplete="off"><b>DTF</b> <span class="nm">Falcons</span></label>
+      <label class="chip" id="chip-Jets" data-slot="" title="Indianapolis Jets. 1948-49 to 1948-49"><input type="checkbox" id="fr-Jets" value="Jets" aria-label="INJ Jets" autocomplete="off"><b>INJ</b> <span class="nm">Jets</span></label>
+      <label class="chip" id="chip-Olympians" data-slot="" title="Indianapolis Olympians. 1949-50 to 1952-53"><input type="checkbox" id="fr-Olympians" value="Olympians" aria-label="INO Olympians" autocomplete="off"><b>INO</b> <span class="nm">Olympians</span></label>
+      <label class="chip" id="chip-Ironmen" data-slot="" title="Pittsburgh Ironmen. 1946-47 to 1946-47"><input type="checkbox" id="fr-Ironmen" value="Ironmen" aria-label="PIT Ironmen" autocomplete="off"><b>PIT</b> <span class="nm">Ironmen</span></label>
+      <label class="chip" id="chip-Steamrollers" data-slot="" title="Providence Steamrollers. 1946-47 to 1948-49"><input type="checkbox" id="fr-Steamrollers" value="Steamrollers" aria-label="PRO Steamrollers" autocomplete="off"><b>PRO</b> <span class="nm">Steamrollers</span></label>
+      <label class="chip" id="chip-Redskins" data-slot="" title="Sheboygan Redskins. 1949-50 to 1949-50"><input type="checkbox" id="fr-Redskins" value="Redskins" aria-label="SHE Redskins" autocomplete="off"><b>SHE</b> <span class="nm">Redskins</span></label>
+      <label class="chip" id="chip-Bombers" data-slot="" title="St. Louis Bombers. 1946-47 to 1949-50"><input type="checkbox" id="fr-Bombers" value="Bombers" aria-label="STB Bombers" autocomplete="off"><b>STB</b> <span class="nm">Bombers</span></label>
+      <label class="chip" id="chip-Huskies" data-slot="" title="Toronto Huskies. 1946-47 to 1946-47"><input type="checkbox" id="fr-Huskies" value="Huskies" aria-label="TRH Huskies" autocomplete="off"><b>TRH</b> <span class="nm">Huskies</span></label>
+      <label class="chip" id="chip-Waterloo" data-slot="" title="Waterloo Hawks. 1949-50 to 1949-50"><input type="checkbox" id="fr-Waterloo" value="Waterloo" aria-label="WAT Waterloo" autocomplete="off"><b>WAT</b> <span class="nm">Waterloo</span></label>
+      <label class="chip" id="chip-Capitols" data-slot="" title="Washington Capitols. 1946-47 to 1950-51"><input type="checkbox" id="fr-Capitols" value="Capitols" aria-label="WSC Capitols" autocomplete="off"><b>WSC</b> <span class="nm">Capitols</span></label></div>
     <div class="grp-title">ABA only (1967-68 to 1975-76)</div>
-    <div class="chips" role="group" aria-label="ABA only franchises"><label class="chip" id="chip-Floridians" data-slot="" title="Floridians, 1967-68 to 1971-72 (codes: MNM, MMF, FLO)"><input type="checkbox" id="fr-Floridians" value="Floridians" aria-label="FLO Floridians" autocomplete="off"><b>FLO</b> <span class="nm">Floridians</span></label>
-      <label class="chip" id="chip-Colonels" data-slot="" title="Colonels, 1967-68 to 1975-76"><input type="checkbox" id="fr-Colonels" value="Colonels" aria-label="KEN Colonels" autocomplete="off"><b>KEN</b> <span class="nm">Colonels</span></label>
-      <label class="chip" id="chip-Sounds" data-slot="" title="Sounds, 1967-68 to 1974-75 (codes: NOB, MMP, MMT, MMS)"><input type="checkbox" id="fr-Sounds" value="Sounds" aria-label="MMS Sounds" autocomplete="off"><b>MMS</b> <span class="nm">Sounds</span></label>
-      <label class="chip" id="chip-Condors" data-slot="" title="Condors, 1967-68 to 1971-72 (codes: PTP, MNP, PTC)"><input type="checkbox" id="fr-Condors" value="Condors" aria-label="PTC Condors" autocomplete="off"><b>PTC</b> <span class="nm">Condors</span></label>
-      <label class="chip" id="chip-Sails" data-slot="" title="Sails, 1972-73 to 1975-76 (codes: SDA, SDS)"><input type="checkbox" id="fr-Sails" value="Sails" aria-label="SDS Sails" autocomplete="off"><b>SDS</b> <span class="nm">Sails</span></label>
-      <label class="chip" id="chip-Spirits" data-slot="" title="Spirits, 1967-68 to 1975-76 (codes: HSM, CAR, SSL)"><input type="checkbox" id="fr-Spirits" value="Spirits" aria-label="SSL Spirits" autocomplete="off"><b>SSL</b> <span class="nm">Spirits</span></label>
-      <label class="chip" id="chip-Stars" data-slot="" title="Stars, 1967-68 to 1975-76 (codes: ANA, LAS, UTS)"><input type="checkbox" id="fr-Stars" value="Stars" aria-label="UTS Stars" autocomplete="off"><b>UTS</b> <span class="nm">Stars</span></label>
-      <label class="chip" id="chip-Squires" data-slot="" title="Squires, 1967-68 to 1975-76 (codes: OAK, WSA, VIR)"><input type="checkbox" id="fr-Squires" value="Squires" aria-label="VIR Squires" autocomplete="off"><b>VIR</b> <span class="nm">Squires</span></label></div>
+    <div class="chips" role="group" aria-label="ABA only franchises"><label class="chip" id="chip-Floridians" data-slot="" title="Minnesota Muskies, Miami Floridians, Florida Floridians. 1967-68 to 1971-72 (codes: MNM, MMF, FLO)"><input type="checkbox" id="fr-Floridians" value="Floridians" aria-label="FLO Floridians" autocomplete="off"><b>FLO</b> <span class="nm">Floridians</span></label>
+      <label class="chip" id="chip-Colonels" data-slot="" title="Kentucky Colonels. 1967-68 to 1975-76"><input type="checkbox" id="fr-Colonels" value="Colonels" aria-label="KEN Colonels" autocomplete="off"><b>KEN</b> <span class="nm">Colonels</span></label>
+      <label class="chip" id="chip-Sounds" data-slot="" title="New Orleans Buccaneers, Memphis Pros, Memphis Tams, Memphis Sounds. 1967-68 to 1974-75 (codes: NOB, MMP, MMT, MMS)"><input type="checkbox" id="fr-Sounds" value="Sounds" aria-label="MMS Sounds" autocomplete="off"><b>MMS</b> <span class="nm">Sounds</span></label>
+      <label class="chip" id="chip-Condors" data-slot="" title="Pittsburgh Pipers, Minnesota Pipers, Pittsburgh Condors. 1967-68 to 1971-72 (codes: PTP, MNP, PTC)"><input type="checkbox" id="fr-Condors" value="Condors" aria-label="PTC Condors" autocomplete="off"><b>PTC</b> <span class="nm">Condors</span></label>
+      <label class="chip" id="chip-Sails" data-slot="" title="San Diego Conquistadors, San Diego Sails. 1972-73 to 1975-76 (codes: SDA, SDS)"><input type="checkbox" id="fr-Sails" value="Sails" aria-label="SDS Sails" autocomplete="off"><b>SDS</b> <span class="nm">Sails</span></label>
+      <label class="chip" id="chip-Spirits" data-slot="" title="Houston Mavericks, Carolina Cougars, St. Louis Spirits. 1967-68 to 1975-76 (codes: HSM, CAR, SSL)"><input type="checkbox" id="fr-Spirits" value="Spirits" aria-label="SSL Spirits" autocomplete="off"><b>SSL</b> <span class="nm">Spirits</span></label>
+      <label class="chip" id="chip-Stars" data-slot="" title="Anaheim Amigos, Los Angeles Stars, Utah Stars. 1967-68 to 1975-76 (codes: ANA, LAS, UTS)"><input type="checkbox" id="fr-Stars" value="Stars" aria-label="UTS Stars" autocomplete="off"><b>UTS</b> <span class="nm">Stars</span></label>
+      <label class="chip" id="chip-Squires" data-slot="" title="Oakland Oaks, Washington Caps, Virginia Squires. 1967-68 to 1975-76 (codes: OAK, WSA, VIR)"><input type="checkbox" id="fr-Squires" value="Squires" aria-label="VIR Squires" autocomplete="off"><b>VIR</b> <span class="nm">Squires</span></label></div>
   </details>
 </section>
 
@@ -438,11 +448,15 @@ function loadLine(id) {
   loading[id] = true;
   var s = document.createElement('script');
   s.src = 'data/lines_' + id + '.js';
+  s.setAttribute('data-retry', '1');
   s.onload = function () { delete loading[id]; if (!LINES[id]) { failed(); return; } if (state.sel.indexOf(id) >= 0) refresh(); };
   s.onerror = failed;
   function failed() {
     delete loading[id]; s.parentNode.removeChild(s); deselect(id);
-    refresh(franName(id) + ' did not load. Pick it again to retry.');
+    refresh(franName(id) + ' did not load. The chart is unchanged. ');
+    var again = el('button', { type: 'button' }, 'Try again');
+    again.addEventListener('click', function () { if (franById[id].group !== 'current') oldFran.open = true; toggle(id, true); chipById[id].cb.focus(); });
+    document.getElementById('pickNote').appendChild(again);
   }
   document.head.appendChild(s);
 }
@@ -461,25 +475,38 @@ function toggle(id, on) {
   refresh();
 }
 var search = document.getElementById('franSearch'), oldFran = document.getElementById('oldFran'), openedBySearch = false;
-function bestHit(q) { // an exact code first (any code the franchise has used), then an exact name, then the first match
-  var hits = FRAN.filter(function (f) { return chipById[f.id].hit; });
-  function first(test) { return hits.filter(test)[0]; }
-  return first(function (f) { return f.code.toLowerCase() === q; }) || first(function (f) { return f.codes.join(' ').toLowerCase().split(' ').indexOf(q) >= 0; }) ||
-    first(function (f) { return f.id.toLowerCase() === q; }) || hits[0];
+function squash(s) { return s.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '').replace(/^(fort|ft) /, 'fort ').replace(/^(saint|st) /, 'st '); }
+// q starts at the start of one of the words of name; spaces do not matter ("trailblazers", "trail blazers")
+function starts(name, q) {
+  var w = squash(name).split(' ');
+  return w.some(function (x, i) { return w.slice(i).join('').indexOf(q) === 0; });
+}
+function last(f) { return f.names[f.names.length - 1]; }
+// Best first: the code used now, a code used once, a current franchise by its name today, an exact franchise name, the rest.
+function rank(f, q) {
+  if (squash(f.code) === q) return 0;
+  if (f.codes.some(function (c) { return squash(c) === q; })) return 1;
+  if (f.group === 'current' && starts(last(f), q)) return 2;
+  return squash(f.id) === q ? 3 : 4;
 }
 function runSearch() {
-  var q = search.value.trim().toLowerCase(), n = 0, old = false;
+  var typed = search.value.trim(), q = squash(typed).replace(/ /g, ''), n = 0, old = false, best = null;
   FRAN.forEach(function (f) {
-    var c = chipById[f.id];
-    c.hit = !q || f.id.toLowerCase().indexOf(q) >= 0 || f.codes.some(function (x) { return x.toLowerCase().indexOf(q) >= 0; });
+    var c = chipById[f.id], keys = [f.id].concat(f.codes, f.names, f.also);
+    c.hit = !typed || (q !== '' && (squash(f.id).indexOf(q) >= 0 || keys.some(function (k) { return starts(k, q); })));
     c.lab.style.display = c.hit ? '' : 'none';
-    if (c.hit) { n++; if (f.group !== 'current') old = true; }
+    if (!c.hit) return;
+    n++; if (f.group !== 'current') old = true;
+    if (!best || rank(f, q) < rank(best, q)) best = f;
   });
-  if (q && old && !oldFran.open) { oldFran.open = true; openedBySearch = true; }
-  if ((!q || !old) && openedBySearch) { oldFran.open = false; openedBySearch = false; }
-  var b = q && n ? bestHit(q).id : null;
-  note(!q ? HINT : !n ? 'No franchise matches.' : 'Enter ' + (state.sel.indexOf(b) >= 0 ? 'takes off ' : 'picks ') + franName(b) + '.');
-  return b;
+  if (typed && old && !oldFran.open) { oldFran.open = true; openedBySearch = true; }
+  if ((!typed || !old) && openedBySearch) { oldFran.open = false; openedBySearch = false; }
+  if (!typed) { note(HINT); return null; }
+  if (!n) { note('No franchise matches \u201c' + typed + '\u201d. Try a city, a name or a code.'); return null; }
+  // name the team the visitor typed when it is not today's name
+  var past = starts(last(best), q) || starts(best.id, q) ? '' : best.names.filter(function (k) { return starts(k, q); })[0];
+  note('Enter ' + (state.sel.indexOf(best.id) >= 0 ? 'takes off ' : 'picks ') + franName(best.id) + (past ? ' (once the ' + past + ')' : '') + (n > 1 ? '. ' + n + ' franchises match.' : '.'));
+  return best.id;
 }
 search.addEventListener('input', runSearch);
 search.addEventListener('keydown', function (e) {
@@ -526,13 +553,32 @@ function niceStep(span, target) {
 
 var tipEl = el('div', { 'class': 'tooltip', role: 'status', 'aria-live': 'polite' }); tipEl.hidden = true;
 
+// Reading a chart by touch: a tap shows a date and holds it until a tap somewhere else, a sideways drag follows the
+// finger, and an up or down swipe scrolls the page. A mouse shows what is under it and hides it on leaving.
+var held = null;   // { box, hide } of the chart whose tooltip a tap is holding
+function readBy(target, box, show, hide) {
+  var touch = null;
+  target.addEventListener('pointerenter', function (ev) { if (!ev || ev.pointerType !== 'touch') show(ev, false); });
+  target.addEventListener('pointerdown', function (ev) { touch = ev.pointerType === 'touch' ? [ev.clientX, ev.clientY] : null; if (!touch) show(ev, false); });
+  target.addEventListener('pointermove', function (ev) {
+    if (!touch) { show(ev, false); return; }
+    var dx = Math.abs(ev.clientX - touch[0]), dy = Math.abs(ev.clientY - touch[1]);
+    if (dx > 8 && dx > dy) hold(ev);
+  });
+  target.addEventListener('pointerup', function (ev) { if (touch) hold(ev); });
+  target.addEventListener('pointerleave', function () { if (!touch) hide(); });
+  function hold(ev) { if (held && held.box !== box) held.hide(); show(ev, true); held = { box: box, hide: hide }; }
+}
+document.addEventListener('pointerup', function (ev) {   // a swipe ends in pointercancel, not here
+  if (held && !held.box.contains(ev.target)) { held.hide(); held = null; }
+});
+
 function drawLines() {
-  lineBox.textContent = '';
+  lineBox.textContent = ''; tipEl.hidden = true;
   var W = Math.max(240, lineBox.clientWidth || 900), small = W < 560;
-  var H = lineBox.clientHeight || (small ? 300 : 420), mL = 44, mR = state.sel.length && state.sel.length <= 4 ? 48 : 12, mT = 10, mB = 26;
+  var H = lineBox.clientHeight || (small ? 300 : 420), mL = 44, drawn = ready(), labelled = drawn.length && drawn.length <= 4, mR = labelled ? 48 : 12, mT = 10, mB = 26;
   var x0 = META.seasonDays[state.from][0] - 20, x1 = META.seasonDays[state.to][1] + 20;
   var lo = Infinity, hi = -Infinity, vis = {};
-  var drawn = ready();
   drawn.forEach(function (id) {
     var s = series(id), a = lastIdxLE(s.D, x0 - 1) + 1, b = lastIdxLE(s.D, x1);
     vis[id] = [a, b];
@@ -596,7 +642,7 @@ function drawLines() {
   });
   svg.appendChild(mg);
   // direct labels (<= 4 series), nudged apart
-  if (state.sel.length && state.sel.length <= 4) {
+  if (labelled) {
     labels.sort(function (p, q) { return p.y - q.y; });
     for (var k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 14) labels[k].y = labels[k - 1].y + 14;
     labels.forEach(function (p) {
@@ -609,12 +655,8 @@ function drawLines() {
   svg.appendChild(ch);
   var ov = sv('rect', { x: mL, y: mT, width: W - mL - mR, height: H - mT - mB, fill: 'transparent' });
   svg.appendChild(ov);
-  if (!state.sel.length) {
-    var none = sv('text', { 'class': 'dlabel', x: (mL + W - mR) / 2, y: H / 2, 'text-anchor': 'middle' });
-    none.textContent = 'Pick a franchise below to draw its line.'; svg.appendChild(none);
-  }
   var cur = null;
-  function show(day) {
+  function show(day, tap) {
     day = Math.max(x0, Math.min(x1, day)); cur = day;
     var px = X(day);
     ch.setAttribute('x1', px); ch.setAttribute('x2', px); ch.setAttribute('visibility', 'visible');
@@ -628,16 +670,19 @@ function drawLines() {
       var site = fl & 2 ? 'vs ' : fl & 4 ? 'at ' : 'neutral vs ';
       var yid = runAt(L.s, i);
       var oppCode = runAt(opp.runs, s.D[i]);
-      var desc = runAt(L.c, i) + ', after ' + (won ? 'W ' : 'L ') + L.p[i] + '-' + L.q[i] + ' ' + site +
-        oppCode + ', ' + fmtDay(s.D[i]) + (fl & 1 ? ', playoffs' : '') + ' (' + seasonLabel(yid) + ')';
-      rows.push({ id: id, v: s.E[i], desc: desc });
+      rows.push({ id: id, v: s.E[i], y: yid, desc: runAt(L.c, i) + ', after ' + (won ? 'W ' : 'L ') + L.p[i] + '-' + L.q[i] + ' ' + site +
+        oppCode + ', ' + fmtDay(s.D[i]) + (fl & 1 ? ', playoffs' : ''),
+        brief: runAt(L.c, i) + ' ' + (won ? 'W ' : 'L ') + L.p[i] + '-' + L.q[i] + ' ' + site + oppCode + ' ' + fmtDay(s.D[i]).slice(fmtDay(s.D[i]).slice(0, 4) === fmtDay(day).slice(0, 4) ? 5 : 0) + (fl & 1 ? ' playoffs' : '') });
     });
     rows.sort(function (p, q) { return q.v - p.v; });
+    // On a narrow chart each franchise is one short line, and a season they all share stands once, beside the date.
+    var one = small && rows.length && rows.every(function (r) { return r.y === rows[0].y; });
+    if (one) tipEl.children[0].textContent += ', ' + seasonLabel(rows[0].y) + ' season';
     rows.forEach(function (r) {
       var row = el('div', { 'class': 'row' });
       var k = el('span', { 'class': 'k' }); k.style.background = colorOf(r.id);
       row.appendChild(k); row.appendChild(el('span', { 'class': 'v' }, f1(r.v)));
-      row.appendChild(el('span', { 'class': 'd' }, r.desc)); tipEl.appendChild(row);
+      row.appendChild(el('span', { 'class': 'd' }, (small ? r.brief : r.desc) + (one ? '' : ' (' + seasonLabel(r.y) + ')'))); tipEl.appendChild(row);
     });
     if (!rows.length) tipEl.appendChild(el('div', { 'class': 'd' }, state.sel.length ? 'No selected franchise played around this date.' : 'Pick a franchise below.'));
     tipEl.hidden = false;
@@ -645,16 +690,17 @@ function drawLines() {
     var bw = lineBox.clientWidth, scale = bw / W, left = px * scale + 14;
     var tw = tipEl.offsetWidth || 240;
     if (left + tw > bw) left = Math.max(0, px * scale - tw - 14);
-    tipEl.style.left = left + 'px'; tipEl.style.top = '8px';
+    // On a narrow chart it stands above the plot, moved down only as far as the top of the screen asks.
+    var top = small ? Math.max(-(tipEl.offsetHeight || 0) - 2, 4 - lineBox.getBoundingClientRect().top) : 8;
+    tipEl.classList.toggle('held', !!tap);
+    tipEl.style.left = left + 'px'; tipEl.style.top = top + 'px';
   }
   function hide() { ch.setAttribute('visibility', 'hidden'); tipEl.hidden = true; cur = null; }
   function evDay(ev) {
     var r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * (W / r.width);
     return Math.round(x0 + (px - mL) / (W - mL - mR) * (x1 - x0));
   }
-  ov.addEventListener('pointermove', function (ev) { show(evDay(ev)); });
-  ov.addEventListener('pointerdown', function (ev) { show(evDay(ev)); });
-  ov.addEventListener('pointerleave', hide);
+  readBy(ov, lineBox, function (ev, tap) { show(evDay(ev), tap); }, hide);
   svg.addEventListener('keydown', function (ev) {
     if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
     ev.preventDefault();
@@ -664,12 +710,16 @@ function drawLines() {
   svg.addEventListener('blur', hide);
   lineBox.appendChild(svg);
   lineBox.appendChild(tipEl);
+  var words = drawn.some(function (id) { return vis[id][1] >= vis[id][0]; }) ? '' :
+    drawn.length ? 'None of the franchises picked played from ' + seasonLabel(state.from) + ' to ' + seasonLabel(state.to) + '. Choose other seasons or another franchise.' :
+    state.sel.length ? 'Loading\u2026' : 'Pick a franchise below to draw its line.';
+  if (words) lineBox.appendChild(el('p', { 'class': 'say' }, words));
 }
 
 function drawLegend() {
   var lg = document.getElementById('legend'); lg.textContent = '';
-  lg.classList.toggle('many', state.sel.length > 4);
-  state.sel.forEach(function (id, i) {
+  lg.classList.toggle('many', ready().length > 4);
+  ready().forEach(function (id, i) {
     var b = el('button', { type: 'button', 'class': 'item', 'data-slot': state.slot[id], 'aria-label': 'Take ' + franName(id) + ' off the chart' });
     b.appendChild(el('span', { 'class': 'key' }));
     b.appendChild(el('b', null, franById[id].code)); b.appendChild(el('span', { 'class': 'nm' }, id));
@@ -826,8 +876,8 @@ function drawSeasonChart(boxId, key, loK, hiK, opts) {
   var colW = (W - mL - mR) / (xb - xa);
   rows.forEach(function (r) {
     var hit = sv('rect', { x: X(xpos(r)) - colW / 2, y: mT, width: r.group === '2019-20 bubble' ? colW * 0.5 : colW, height: H - mT - mB, fill: 'transparent', tabindex: '-1' });
-    hit.addEventListener('pointerenter', function () {
-      tip.textContent = '';
+    readBy(hit, box, function (ev, tap) {
+      tip.textContent = ''; tip.classList.toggle('held', !!tap);
       tip.appendChild(el('div', { 'class': 'when' }, r.group + (r.mark ? ' (' + r.mark + ')' : '')));
       var row = el('div', null); row.appendChild(el('span', { 'class': 'v' }, opts.fmtTip(r[key])));
       row.appendChild(el('span', { 'class': 'd' }, '  95%: ' + opts.fmtTip(r[loK]) + ' to ' + opts.fmtTip(r[hiK]) + ', n = ' + r.n + ' games'));
@@ -836,8 +886,7 @@ function drawSeasonChart(boxId, key, loK, hiK, opts) {
       var bw = box.clientWidth, sc = bw / W, left = X(xpos(r)) * sc + 10, tw = tip.offsetWidth || 220;
       if (left + tw > bw) left = Math.max(0, X(xpos(r)) * sc - tw - 10);
       tip.style.left = left + 'px'; tip.style.top = '4px';
-    });
-    hit.addEventListener('pointerleave', function () { tip.hidden = true; });
+    }, function () { tip.hidden = true; });
     svg.appendChild(hit);
   });
   box.appendChild(svg); box.appendChild(tip);

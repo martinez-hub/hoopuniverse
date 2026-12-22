@@ -3,74 +3,7 @@
   "entry": "wnba_phase1.html",
   "files": [],
   "title": "WNBA game predictor",
-  "description": "An early, experimental WNBA win-probability model, with its data audit and baseline scores.",
-  "replacements": [
-    {
-      "old": "<h1>WNBA predictor, phase 1</h1>",
-      "new": "<h1>WNBA game predictor (experimental)</h1>",
-      "why": "plan: retitle h1, drop 'phase 1'"
-    },
-    {
-      "old": "holdout is closed: game counts",
-      "new": "seasons are set aside: game counts",
-      "why": "drops internal 'holdout' wording"
-    },
-    {
-      "old": "<td>holdout (closed)</td>",
-      "new": "<td>set aside</td>",
-      "why": "drops internal 'holdout' wording"
-    },
-    {
-      "old": "<td>2024</td><td>holdout</td>",
-      "new": "<td>2024</td><td>set aside</td>",
-      "why": "drops internal 'holdout' wording"
-    },
-    {
-      "old": "<td>2025</td><td>holdout</td>",
-      "new": "<td>2025</td><td>set aside</td>",
-      "why": "drops internal 'holdout' wording"
-    },
-    {
-      "old": "<td>2026</td><td>holdout</td>",
-      "new": "<td>2026</td><td>set aside</td>",
-      "why": "drops internal 'holdout' wording"
-    },
-    {
-      "old": "<p>Holdout completeness: every",
-      "new": "<p>Completeness of the set-aside 2024-2026 seasons: every",
-      "why": "drops internal 'holdout' wording"
-    },
-    {
-      "old": "<td>not computed (holdout)</td><td>not computed (holdout)</td><td>1/1/1</td></tr><tr><td>2025</td>",
-      "new": "<td>not computed (set aside)</td><td>not computed (set aside)</td><td>1/1/1</td></tr><tr><td>2025</td>",
-      "why": "drops internal 'holdout' wording (2024 row)"
-    },
-    {
-      "old": "<td>not computed (holdout)</td><td>not computed (holdout)</td><td>1/1/1</td></tr><tr><td>2026</td>",
-      "new": "<td>not computed (set aside)</td><td>not computed (set aside)</td><td>1/1/1</td></tr><tr><td>2026</td>",
-      "why": "drops internal 'holdout' wording (2025 row)"
-    },
-    {
-      "old": "<td>not computed (holdout)</td><td>not computed (holdout)</td><td>1/1/1</td></tr></tbody>",
-      "new": "<td>not computed (set aside)</td><td>not computed (set aside)</td><td>1/1/1</td></tr></tbody>",
-      "why": "drops internal 'holdout' wording (2026 row)"
-    },
-    {
-      "old": "<td>Holdout flagged regular-season games (2024, 2025, 2026)</td><td>1 each</td><td>neutral as flagged (phase 2)</td>",
-      "new": "<td>Flagged regular-season games in the set-aside seasons (2024, 2025, 2026)</td><td>1 each</td><td>neutral as flagged</td>",
-      "why": "drops 'holdout' and internal '(phase 2)'"
-    },
-    {
-      "old": "Expansion in the holdout:",
-      "new": "Expansion in the set-aside seasons:",
-      "why": "drops internal 'holdout' wording"
-    },
-    {
-      "from": "Local research page, not",
-      "to": "</code>.",
-      "new": "",
-      "why": "drops the local-page note from the footer (span mode, so the source folder isn't repeated here)"
-    }
-  ],
-  "extra_css": "@media (max-width:760px){ table{ display:block; overflow-x:auto; max-width:100%; } }@media (max-width:760px){ .chart>div{ min-width:0; } }"
+  "description": "An early, experimental test of whether simple team ratings give fair win chances for WNBA games, with the scores and the data checks.",
+  "replacements": [],
+  "extra_css": ""
 }

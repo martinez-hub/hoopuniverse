@@ -28,9 +28,11 @@ test('arena-core uses only bundled add-ons and exposes the home page hooks', () 
   const { THREE_ADDONS, R3A } = loadArena();
   const used = new Set([...read('arena-core.js').matchAll(/\bAD\.(\w+)/g)].map(m => m[1]));
   for (const name of used) assert.ok(name in THREE_ADDONS, `AD.${name} is not in the bundle`);
-  for (const fn of ['init', 'render', 'frame', 'updateNets', 'setDof', 'resize', 'setBoardCanvas']) {
+  for (const fn of ['init', 'render', 'frame', 'updateNets', 'setDof', 'resize', 'setBoardCanvas', 'W3']) {
     assert.equal(typeof R3A[fn], 'function', fn);
   }
+  // getters read after init(): arena-home.js and the Kobe page use these three
+  for (const name of ['camera', 'scene', 'canvas']) assert.ok(name in R3A, name);
 });
 
 test('the three.js licence ships beside the bundle', () => {

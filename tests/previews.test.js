@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { UNAVAILABLE, groupPreviews, previewsHTML, loadPreviews, fmtTip, fmtDay } from '../site/assets/previews.js';
+import { UNAVAILABLE, groupPreviews, previewsHTML, loadPreviews } from '../site/assets/previews.js';
+import { fmtTip, fmtDay } from '../site/assets/lib.js';
 
 const G = (date, id, tip, extra = {}) => ({
   date, id, away: 'LAC', home: 'MIA', away_name: 'Clippers', home_name: 'Heat', tip_utc: tip,
@@ -69,19 +70,76 @@ const quiet = async fn => {
   try { return [await fn(), calls]; } finally { Object.assign(console, saved); }
 };
 
-test('loadPreviews never throws and logs nothing when the manifest is missing or unreadable', async () => {
+const ok = body => async () => ({ ok: true, status: 200, json: async () => body });
+
+test('loadPreviews never throws and logs nothing when there is no manifest or it has no games', async () => {
   const cases = [
     async () => ({ ok: false, status: 404, json: async () => ({}) }),
     async () => { throw new TypeError('network down'); },
-    async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } }),
-    async () => ({ ok: true, status: 200, json: async () => ({ schema: 1, games: [] }) }),
-    async () => ({ ok: true, status: 200, json: async () => null }),
+    async () => ({ ok: true, status: 200, json: async () => { throw new TypeError('connection lost while reading'); } }),
+    ok({ schema: 1, games: [] }),
   ];
   for (const f of cases) {
     const [html, calls] = await quiet(() => loadPreviews(f));
     assert.match(html, /unavailable for now/);
     assert.deepEqual(calls, []);
   }
+});
+
+test('loadPreviews warns once when a manifest loads but is rejected, and still shows the unavailable state', async () => {
+  const cases = [
+    ok({ schema: 2, games: [] }),
+    ok({ schema: 2, games: manifest.games }),
+    ok(null),
+    ok({ schema: 1, games: 'x' }),
+    ok({ schema: 1, games: [G('2026-12-18', '1', '2026-12-19T00:00:00.000Z'), G('2026-12-18', '../2', '2026-12-19T00:00:00Z')] }),
+    async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token < in JSON'); } }),
+  ];
+  for (const f of cases) {
+    const [html, calls] = await quiet(() => loadPreviews(f));
+    assert.match(html, /unavailable for now/);
+    assert.equal(calls.length, 1, JSON.stringify(calls));
+    assert.equal(calls[0][0], 'warn');
+    assert.match(String(calls[0][1]), /^previews: manifest rejected/);
+  }
+});
+
+test('groupPreviews reports how many games it kept, of how many, and why it rejected the manifest', () => {
+  const bad = G('2026-12-18', '../x', '2026-12-19T00:00:00Z');
+  const rejected = { kept: 0, total: 0, reason: 'not a schema 1 manifest' };
+  const cases = [
+    [manifest, { kept: 4, total: 4, reason: '' }],
+    [{ schema: 1, games: [] }, { kept: 0, total: 0, reason: '' }],
+    [{ schema: 1, games: [bad, manifest.games[0]] }, { kept: 1, total: 2, reason: '' }],
+    [{ schema: 1, games: [bad, bad] }, { kept: 0, total: 2, reason: '0 of 2 games kept' }],
+    [{ schema: 2, games: manifest.games }, rejected],
+    [{ schema: 1, games: 'x' }, rejected],
+    [null, rejected],
+  ];
+  for (const [m, want] of cases) {
+    const report = {};
+    const groups = groupPreviews(m, report);
+    assert.deepEqual(report, want, JSON.stringify(m));
+    assert.equal(groups.reduce((n, d) => n + d.games.length, 0), want.kept);
+  }
+});
+
+test('loadPreviews logs an error, and shows the unavailable state, when showing a fetched manifest throws', async () => {
+  for (const E of [TypeError, SyntaxError]) {
+    const game = { ...manifest.games[0] };
+    Object.defineProperty(game, 'date', { get() { throw new E('a bug while reading the game'); }, enumerable: true });
+    const [html, calls] = await quiet(() => loadPreviews(ok({ schema: 1, games: [game] })));
+    assert.match(html, /unavailable for now/);
+    assert.equal(calls.length, 1, JSON.stringify(calls));
+    assert.equal(calls[0][0], 'error', E.name);
+    assert.match(String(calls[0][1]), /^previews: /);
+  }
+});
+
+test('loadPreviews stays quiet when some games are left out but others show', async () => {
+  const [html, calls] = await quiet(() => loadPreviews(ok({ schema: 1, games: [G('2026-12-18', '../x', '2026-12-19T00:00:00Z'), manifest.games[0]] })));
+  assert.equal((html.match(/class="card pv-card"/g) || []).length, 1);
+  assert.deepEqual(calls, []);
 });
 
 test('loadPreviews fetches manifest.json without the cache and renders it', async () => {

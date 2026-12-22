@@ -65,27 +65,43 @@ select, input[type="search"], button {
 }
 button { cursor: pointer; }
 button[aria-pressed="true"] { background: var(--wash); border-color: var(--ink-2); font-weight: 600; }
-.picker { margin: 4px 0 10px; }
-.picker .grp { margin: 6px 0; }
-.picker .grp-title { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 3px; }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--grid); border-radius: 999px;
-  padding: 2px 9px 2px 6px; font-size: 13px; cursor: pointer; user-select: none; font-variant-numeric: tabular-nums; }
+[data-slot="0"] { --c: var(--s1); } [data-slot="1"] { --c: var(--s2); } [data-slot="2"] { --c: var(--s3); } [data-slot="3"] { --c: var(--s4); }
+[data-slot="4"] { --c: var(--s5); } [data-slot="5"] { --c: var(--s6); } [data-slot="6"] { --c: var(--s7); } [data-slot="7"] { --c: var(--s8); }
+.pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 6px 0 4px; }
+.pickbar input { flex: 0 1 280px; min-width: 0; }
+#pickCount { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#pickNote { min-height: 20px; margin: 4px 0 6px; }
+.grp-title { font-size: 12px; color: var(--ink-2); margin: 10px 0 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; border: 1px solid var(--grid);
+  border-radius: 8px; padding: 3px 10px; font-size: 13px; cursor: pointer; user-select: none; }
+.chip b { font-weight: 600; }
+.chip input { position: absolute; opacity: 0; width: 100%; height: 100%; left: 0; top: 0; margin: 0; cursor: inherit; }
 .chip:hover { background: var(--wash); }
-.chip input { margin: 0; }
-.chip.on { border-color: var(--ink-2); }
-.chip .key { width: 12px; height: 2px; border-radius: 1px; background: transparent; }
+.chip:has(input:focus-visible) { outline: 2px solid var(--ink-2); outline-offset: 1px; }
+.chip.on { border-color: var(--ink-2); background: var(--wash); box-shadow: inset 0 -3px 0 var(--c, var(--axis)); }
+.chip.on b::before { content: "\2713\00a0"; }
 .chip.disabled { opacity: 0.45; cursor: not-allowed; }
-.note { font-size: 13px; color: var(--muted); }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); margin: 4px 0 6px; min-height: 20px; }
-.legend .item { display: inline-flex; align-items: center; gap: 6px; }
-.legend .key { width: 16px; height: 2px; border-radius: 1px; }
-.legend .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink-2); }
-.legend .dot.fill { background: var(--ink-2); }
+.chip.busy { border-style: dashed; }
+.note { font-size: 13px; color: var(--ink-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; min-height: 32px; font-size: 13px; }
+.legend .item { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 9px; border: 1px solid var(--grid); border-radius: 8px;
+  background: none; font-size: 13px; color: var(--ink); }
+.legend .item:hover { background: var(--wash); }
+.legend .key { width: 14px; height: 3px; border-radius: 1px; background: var(--c); }
+.legend .x { color: var(--ink-2); }
+.marks { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); margin: 6px 0 10px; }
+.marks span { display: inline-flex; align-items: center; gap: 6px; }
+.marks .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink-2); }
+.marks .dot.fill { background: var(--ink-2); }
+.phone { display: none; }
 .chart { position: relative; width: 100%; }
-.chart svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+#lineChart { height: 420px; }
+#haWin, #haMargin { height: 260px; }
+.chart svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: pan-y; }
+.chart #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; }
 .chart svg:focus { outline: 2px solid var(--axis); outline-offset: 2px; }
-.tick text, .axis-label { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tick text, .axis-label { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
 .gridline { stroke: var(--grid); stroke-width: 1; }
 .refline { stroke: var(--axis); stroke-width: 1; }
 .dlabel { fill: var(--ink-2); font-size: 12px; font-weight: 600; }
@@ -93,7 +109,7 @@ button[aria-pressed="true"] { background: var(--wash); border-color: var(--ink-2
 .tooltip { position: absolute; pointer-events: none; z-index: 3; min-width: 180px; max-width: 320px;
   background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 8px 10px; font-size: 12.5px; line-height: 1.35; }
-.tooltip .when { color: var(--muted); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.tooltip .when { color: var(--ink-2); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
 .tooltip .row { display: grid; grid-template-columns: 14px auto 1fr; gap: 0 6px; align-items: baseline; margin: 2px 0; }
 .tooltip .k { width: 12px; height: 2px; border-radius: 1px; align-self: center; }
 .tooltip .v { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -101,6 +117,7 @@ button[aria-pressed="true"] { background: var(--wash); border-color: var(--ink-2
 .tables2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 @media (max-width: 860px) { .tables2 { grid-template-columns: 1fr; } }
 .tw { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tw.r25 { min-height: calc(26 * 28px); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 th, td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
 th { color: var(--ink-2); font-weight: 600; font-size: 12px; }
@@ -114,6 +131,49 @@ summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
 #errors:empty { display: none; }
 #render-status { font-size: 11px; color: var(--muted); }
 footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
+@media (max-width: 620px) {
+  header { padding-top: 18px; }
+  h1 { font-size: 24px; }
+  section { padding: 14px 12px 12px; margin: 14px 0; }
+  select, input[type="search"], button { min-height: 38px; }
+  input[type="search"], select { font-size: 16px; }
+  .phone { display: block; }
+  /* one row at any count, so picking a franchise never moves the chips under a finger */
+  .legend { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; height: 36px; }
+  .legend .item { justify-content: center; min-height: 0; padding: 0 2px; gap: 5px; }
+  .legend .nm, .legend.many .x, .legend.many .key { display: none; }
+  .legend.many .item { font-size: 12px; box-shadow: inset 0 -4px 0 var(--c); }
+  #lineChart { height: 300px; }
+  #haWin, #haMargin { height: 220px; }
+  .eras { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+  .pickbar input { flex: 1 1 150px; }
+  #pickNote { min-height: 40px; }  /* two lines, so a short message does not move the chips */
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .chip { flex-direction: column; justify-content: center; gap: 0; min-height: 46px; padding: 2px; line-height: 1.25; }
+  .chip .nm { font-size: 10.5px; color: var(--ink-2); }
+  summary { padding: 8px 0; }
+  table { font-size: 12.5px; }
+  th { white-space: normal; font-size: 11.5px; }
+  th, td { padding: 4px 3px; }
+  /* the long tables: one row of cells becomes two short lines */
+  .stack thead, .stack tbody { display: block; }
+  .stack tr { display: grid; align-items: baseline; border-bottom: 1px solid var(--grid); padding: 4px 0; min-height: 46px; }
+  .stack th, .stack td { border: 0; padding: 0 3px; }
+  .tw.r25.two { min-height: calc(26 * 46px); }
+  .stack .a { grid-area: a; } .stack .b { grid-area: b; } .stack .c { grid-area: c; } .stack .d { grid-area: d; }
+  .stack .e { grid-area: e; } .stack .f { grid-area: f; } .stack .g { grid-area: g; }
+  .up tr { grid-template: "a b c d" auto "a e f f" auto / 24px 1fr 60px 64px; }
+  .champs tr { grid-template: "a b c d e" auto "f f g g g" auto / 58px 60px minmax(0, 1fr) 60px 52px; }
+  .best .c-title { display: none; }
+  .best tr.won .c-team::after { content: " \2605" / " champion"; }
+  #t-home td { white-space: normal; vertical-align: top; }
+  #t-home .mark { display: block; margin: 2px 0 0; white-space: normal; }
+}
+@media (max-width: 380px) {
+  table { font-size: 12px; }
+  .chip .nm { font-size: 10px; }
+  .eras button { font-size: 13px; padding: 4px 2px; }
+}
 </style>
 <script>
   // Every error lands in the DOM (#errors) as well as the console, so a headless check can read it.
@@ -141,35 +201,98 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
 <body><nav class="hu-bar" aria-label="Hoop Universe"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></nav>
 <header>
   <h1>NBA history: 80 seasons of team strength</h1>
-  <p class="label" id="page-label">Descriptive. Ratings by FiveThirtyEight's published method; data through 2026-12-05.</p>
+  <p class="label" id="page-label">Descriptive. Ratings by FiveThirtyEight's published method; data through 2026-12-21.</p>
   <nav aria-label="Sections">
     <a href="#lines">Franchise strength</a><a href="#best">Best teams ever</a><a href="#upsets">Biggest upsets</a>
     <a href="#home">Home advantage</a><a href="#champions">Champions</a><a href="#method">Method and credits</a>
   </nav>
-  <p class="note" id="loading">Loading the ratings data&hellip;</p>
   <div id="errors" role="alert"></div>
 </header>
 <main>
 <section id="lines" aria-labelledby="h-lines">
   <h2 id="h-lines">Franchise strength</h2>
   <p class="sub">Elo rating after every game, 1946-47 to the latest completed game, regular season and playoffs.
-    1500 is about average; a 100-point edge is worth about a 64% chance of winning on a neutral floor.
-    Pick up to eight franchises. Teams are labelled by their latest code; the tooltip shows the code used that season.</p>
+    1500 is about average; a 100-point edge is worth about a 64% chance of winning on a neutral floor.</p>
+  <div class="legend" id="legend" role="group" aria-label="Franchises on the chart; press one to take it off"><button type="button" class="item" data-slot="0" aria-label="Take BOS Celtics off the chart"><span class="key"></span><b>BOS</b><span class="nm">Celtics</span><span class="x" aria-hidden="true">×</span></button><button type="button" class="item" data-slot="1" aria-label="Take LAL Lakers off the chart"><span class="key"></span><b>LAL</b><span class="nm">Lakers</span><span class="x" aria-hidden="true">×</span></button><button type="button" class="item" data-slot="2" aria-label="Take GSW Warriors off the chart"><span class="key"></span><b>GSW</b><span class="nm">Warriors</span><span class="x" aria-hidden="true">×</span></button><button type="button" class="item" data-slot="3" aria-label="Take CHI Bulls off the chart"><span class="key"></span><b>CHI</b><span class="nm">Bulls</span><span class="x" aria-hidden="true">×</span></button></div>
+  <div class="chart" id="lineChart"><p class="note" id="loading">Loading the ratings data&hellip;</p></div>
+  <div class="marks"><span><i class="dot fill"></i>NBA/BAA title</span><span><i class="dot"></i>ABA title</span>
+    <span>Point at the chart, or use the arrow keys on it, to read any date.</span></div>
   <div class="filters" role="group" aria-label="Range">
     <span>Seasons</span>
-    <button type="button" data-era="all" aria-pressed="true">All</button>
-    <button type="button" data-era="1947-1979" aria-pressed="false">1946-47 to 1978-79</button>
-    <button type="button" data-era="1980-2015" aria-pressed="false">1979-80 to 2014-15</button>
-    <button type="button" data-era="2016-max" aria-pressed="false">2015-16 on</button>
-    <label>from <select id="yFrom" aria-label="First season"></select></label>
-    <label>to <select id="yTo" aria-label="Last season"></select></label>
-    <input type="search" id="franSearch" placeholder="Find a franchise (code or name)" aria-label="Find a franchise">
-    <button type="button" id="clearSel">Clear</button>
+    <div class="eras">
+      <button type="button" data-era="all" aria-pressed="true">All</button>
+      <button type="button" data-era="1947-1979" aria-pressed="false">1946-47 to 1978-79</button>
+      <button type="button" data-era="1980-2015" aria-pressed="false">1979-80 to 2014-15</button>
+      <button type="button" data-era="2016-max" aria-pressed="false">2015-16 on</button>
+    </div>
+    <label>from <select id="yFrom" aria-label="First season" autocomplete="off"><option value="1947" selected>1946-47</option><option value="1948">1947-48</option><option value="1949">1948-49</option><option value="1950">1949-50</option><option value="1951">1950-51</option><option value="1952">1951-52</option><option value="1953">1952-53</option><option value="1954">1953-54</option><option value="1955">1954-55</option><option value="1956">1955-56</option><option value="1957">1956-57</option><option value="1958">1957-58</option><option value="1959">1958-59</option><option value="1960">1959-60</option><option value="1961">1960-61</option><option value="1962">1961-62</option><option value="1963">1962-63</option><option value="1964">1963-64</option><option value="1965">1964-65</option><option value="1966">1965-66</option><option value="1967">1966-67</option><option value="1968">1967-68</option><option value="1969">1968-69</option><option value="1970">1969-70</option><option value="1971">1970-71</option><option value="1972">1971-72</option><option value="1973">1972-73</option><option value="1974">1973-74</option><option value="1975">1974-75</option><option value="1976">1975-76</option><option value="1977">1976-77</option><option value="1978">1977-78</option><option value="1979">1978-79</option><option value="1980">1979-80</option><option value="1981">1980-81</option><option value="1982">1981-82</option><option value="1983">1982-83</option><option value="1984">1983-84</option><option value="1985">1984-85</option><option value="1986">1985-86</option><option value="1987">1986-87</option><option value="1988">1987-88</option><option value="1989">1988-89</option><option value="1990">1989-90</option><option value="1991">1990-91</option><option value="1992">1991-92</option><option value="1993">1992-93</option><option value="1994">1993-94</option><option value="1995">1994-95</option><option value="1996">1995-96</option><option value="1997">1996-97</option><option value="1998">1997-98</option><option value="1999">1998-99</option><option value="2000">1999-00</option><option value="2001">2000-01</option><option value="2002">2001-02</option><option value="2003">2002-03</option><option value="2004">2003-04</option><option value="2005">2004-05</option><option value="2006">2005-06</option><option value="2007">2006-07</option><option value="2008">2007-08</option><option value="2009">2008-09</option><option value="2010">2009-10</option><option value="2011">2010-11</option><option value="2012">2011-12</option><option value="2013">2012-13</option><option value="2014">2013-14</option><option value="2015">2014-15</option><option value="2016">2015-16</option><option value="2017">2016-17</option><option value="2018">2017-18</option><option value="2019">2018-19</option><option value="2020">2019-20</option><option value="2021">2020-21</option><option value="2022">2021-22</option><option value="2023">2022-23</option><option value="2024">2023-24</option><option value="2025">2024-25</option><option value="2026">2025-26</option><option value="2027">2026-27</option></select></label>
+    <label>to <select id="yTo" aria-label="Last season" autocomplete="off"><option value="1947">1946-47</option><option value="1948">1947-48</option><option value="1949">1948-49</option><option value="1950">1949-50</option><option value="1951">1950-51</option><option value="1952">1951-52</option><option value="1953">1952-53</option><option value="1954">1953-54</option><option value="1955">1954-55</option><option value="1956">1955-56</option><option value="1957">1956-57</option><option value="1958">1957-58</option><option value="1959">1958-59</option><option value="1960">1959-60</option><option value="1961">1960-61</option><option value="1962">1961-62</option><option value="1963">1962-63</option><option value="1964">1963-64</option><option value="1965">1964-65</option><option value="1966">1965-66</option><option value="1967">1966-67</option><option value="1968">1967-68</option><option value="1969">1968-69</option><option value="1970">1969-70</option><option value="1971">1970-71</option><option value="1972">1971-72</option><option value="1973">1972-73</option><option value="1974">1973-74</option><option value="1975">1974-75</option><option value="1976">1975-76</option><option value="1977">1976-77</option><option value="1978">1977-78</option><option value="1979">1978-79</option><option value="1980">1979-80</option><option value="1981">1980-81</option><option value="1982">1981-82</option><option value="1983">1982-83</option><option value="1984">1983-84</option><option value="1985">1984-85</option><option value="1986">1985-86</option><option value="1987">1986-87</option><option value="1988">1987-88</option><option value="1989">1988-89</option><option value="1990">1989-90</option><option value="1991">1990-91</option><option value="1992">1991-92</option><option value="1993">1992-93</option><option value="1994">1993-94</option><option value="1995">1994-95</option><option value="1996">1995-96</option><option value="1997">1996-97</option><option value="1998">1997-98</option><option value="1999">1998-99</option><option value="2000">1999-00</option><option value="2001">2000-01</option><option value="2002">2001-02</option><option value="2003">2002-03</option><option value="2004">2003-04</option><option value="2005">2004-05</option><option value="2006">2005-06</option><option value="2007">2006-07</option><option value="2008">2007-08</option><option value="2009">2008-09</option><option value="2010">2009-10</option><option value="2011">2010-11</option><option value="2012">2011-12</option><option value="2013">2012-13</option><option value="2014">2013-14</option><option value="2015">2014-15</option><option value="2016">2015-16</option><option value="2017">2016-17</option><option value="2018">2017-18</option><option value="2019">2018-19</option><option value="2020">2019-20</option><option value="2021">2020-21</option><option value="2022">2021-22</option><option value="2023">2022-23</option><option value="2024">2023-24</option><option value="2025">2024-25</option><option value="2026">2025-26</option><option value="2027" selected>2026-27</option></select></label>
   </div>
-  <div class="picker" id="picker"></div>
-  <p class="note" id="pickNote"></p>
-  <div class="legend" id="legend" aria-label="Legend"></div>
-  <div class="chart" id="lineChart"></div>
+  <h3>Choose franchises</h3>
+  <p class="sub">Pick up to eight franchises. Teams are labelled by their latest code; the tooltip shows the code used that season.</p>
+  <div class="pickbar">
+    <input type="search" id="franSearch" placeholder="Code or name" aria-label="Find a franchise by code or name; Enter picks the first match" autocomplete="off" spellcheck="false" enterkeyhint="done">
+    <button type="button" id="clearSel">Clear all</button>
+    <span id="pickCount">4 of 8 picked</span>
+  </div>
+  <p class="note" id="pickNote" role="status">Type a code or name and press Enter, or press a franchise below.</p>
+  <div class="chips" role="group" aria-label="Current franchises"><label class="chip" id="chip-Hawks" data-slot="" title="Hawks, 1949-50 to 2026-27 (codes: TRI, MLH, STL, ATL)"><input type="checkbox" id="fr-Hawks" value="Hawks" aria-label="ATL Hawks" autocomplete="off"><b>ATL</b> <span class="nm">Hawks</span></label>
+      <label class="chip on" id="chip-Celtics" data-slot="0" title="Celtics, 1946-47 to 2026-27"><input type="checkbox" id="fr-Celtics" value="Celtics" aria-label="BOS Celtics" autocomplete="off" checked><b>BOS</b> <span class="nm">Celtics</span></label>
+      <label class="chip" id="chip-Nets" data-slot="" title="Nets, 1967-68 to 2026-27 (codes: NJA, NYA, NYN, NJN, BRK)"><input type="checkbox" id="fr-Nets" value="Nets" aria-label="BRK Nets" autocomplete="off"><b>BRK</b> <span class="nm">Nets</span></label>
+      <label class="chip on" id="chip-Bulls" data-slot="3" title="Bulls, 1966-67 to 2026-27"><input type="checkbox" id="fr-Bulls" value="Bulls" aria-label="CHI Bulls" autocomplete="off" checked><b>CHI</b> <span class="nm">Bulls</span></label>
+      <label class="chip" id="chip-Hornets" data-slot="" title="Hornets, 2004-05 to 2026-27 (codes: CHA, CHO)"><input type="checkbox" id="fr-Hornets" value="Hornets" aria-label="CHO Hornets" autocomplete="off"><b>CHO</b> <span class="nm">Hornets</span></label>
+      <label class="chip" id="chip-Cavaliers" data-slot="" title="Cavaliers, 1970-71 to 2026-27"><input type="checkbox" id="fr-Cavaliers" value="Cavaliers" aria-label="CLE Cavaliers" autocomplete="off"><b>CLE</b> <span class="nm">Cavaliers</span></label>
+      <label class="chip" id="chip-Mavericks" data-slot="" title="Mavericks, 1980-81 to 2026-27"><input type="checkbox" id="fr-Mavericks" value="Mavericks" aria-label="DAL Mavericks" autocomplete="off"><b>DAL</b> <span class="nm">Mavericks</span></label>
+      <label class="chip" id="chip-Nuggets" data-slot="" title="Nuggets, 1967-68 to 2026-27 (codes: DNR, DNA, DEN)"><input type="checkbox" id="fr-Nuggets" value="Nuggets" aria-label="DEN Nuggets" autocomplete="off"><b>DEN</b> <span class="nm">Nuggets</span></label>
+      <label class="chip" id="chip-Pistons" data-slot="" title="Pistons, 1948-49 to 2026-27 (codes: FTW, DET)"><input type="checkbox" id="fr-Pistons" value="Pistons" aria-label="DET Pistons" autocomplete="off"><b>DET</b> <span class="nm">Pistons</span></label>
+      <label class="chip on" id="chip-Warriors" data-slot="2" title="Warriors, 1946-47 to 2026-27 (codes: PHW, SFW, GSW)"><input type="checkbox" id="fr-Warriors" value="Warriors" aria-label="GSW Warriors" autocomplete="off" checked><b>GSW</b> <span class="nm">Warriors</span></label>
+      <label class="chip" id="chip-Rockets" data-slot="" title="Rockets, 1967-68 to 2026-27 (codes: SDR, HOU)"><input type="checkbox" id="fr-Rockets" value="Rockets" aria-label="HOU Rockets" autocomplete="off"><b>HOU</b> <span class="nm">Rockets</span></label>
+      <label class="chip" id="chip-Pacers" data-slot="" title="Pacers, 1967-68 to 2026-27 (codes: INA, IND)"><input type="checkbox" id="fr-Pacers" value="Pacers" aria-label="IND Pacers" autocomplete="off"><b>IND</b> <span class="nm">Pacers</span></label>
+      <label class="chip" id="chip-Clippers" data-slot="" title="Clippers, 1970-71 to 2026-27 (codes: BUF, SDC, LAC)"><input type="checkbox" id="fr-Clippers" value="Clippers" aria-label="LAC Clippers" autocomplete="off"><b>LAC</b> <span class="nm">Clippers</span></label>
+      <label class="chip on" id="chip-Lakers" data-slot="1" title="Lakers, 1948-49 to 2026-27 (codes: MNL, LAL)"><input type="checkbox" id="fr-Lakers" value="Lakers" aria-label="LAL Lakers" autocomplete="off" checked><b>LAL</b> <span class="nm">Lakers</span></label>
+      <label class="chip" id="chip-Grizzlies" data-slot="" title="Grizzlies, 1995-96 to 2026-27 (codes: VAN, MEM)"><input type="checkbox" id="fr-Grizzlies" value="Grizzlies" aria-label="MEM Grizzlies" autocomplete="off"><b>MEM</b> <span class="nm">Grizzlies</span></label>
+      <label class="chip" id="chip-Heat" data-slot="" title="Heat, 1988-89 to 2026-27"><input type="checkbox" id="fr-Heat" value="Heat" aria-label="MIA Heat" autocomplete="off"><b>MIA</b> <span class="nm">Heat</span></label>
+      <label class="chip" id="chip-Bucks" data-slot="" title="Bucks, 1968-69 to 2026-27"><input type="checkbox" id="fr-Bucks" value="Bucks" aria-label="MIL Bucks" autocomplete="off"><b>MIL</b> <span class="nm">Bucks</span></label>
+      <label class="chip" id="chip-Timberwolves" data-slot="" title="Timberwolves, 1989-90 to 2026-27"><input type="checkbox" id="fr-Timberwolves" value="Timberwolves" aria-label="MIN Timberwolves" autocomplete="off"><b>MIN</b> <span class="nm">Timberwolves</span></label>
+      <label class="chip" id="chip-Pelicans" data-slot="" title="Pelicans, 1988-89 to 2026-27 (codes: CHH, NOH, NOK, NOP)"><input type="checkbox" id="fr-Pelicans" value="Pelicans" aria-label="NOP Pelicans" autocomplete="off"><b>NOP</b> <span class="nm">Pelicans</span></label>
+      <label class="chip" id="chip-Knicks" data-slot="" title="Knicks, 1946-47 to 2026-27"><input type="checkbox" id="fr-Knicks" value="Knicks" aria-label="NYK Knicks" autocomplete="off"><b>NYK</b> <span class="nm">Knicks</span></label>
+      <label class="chip" id="chip-Thunder" data-slot="" title="Thunder, 1967-68 to 2026-27 (codes: SEA, OKC)"><input type="checkbox" id="fr-Thunder" value="Thunder" aria-label="OKC Thunder" autocomplete="off"><b>OKC</b> <span class="nm">Thunder</span></label>
+      <label class="chip" id="chip-Magic" data-slot="" title="Magic, 1989-90 to 2026-27"><input type="checkbox" id="fr-Magic" value="Magic" aria-label="ORL Magic" autocomplete="off"><b>ORL</b> <span class="nm">Magic</span></label>
+      <label class="chip" id="chip-Sixers" data-slot="" title="Sixers, 1949-50 to 2026-27 (codes: SYR, PHI)"><input type="checkbox" id="fr-Sixers" value="Sixers" aria-label="PHI Sixers" autocomplete="off"><b>PHI</b> <span class="nm">Sixers</span></label>
+      <label class="chip" id="chip-Suns" data-slot="" title="Suns, 1968-69 to 2026-27"><input type="checkbox" id="fr-Suns" value="Suns" aria-label="PHO Suns" autocomplete="off"><b>PHO</b> <span class="nm">Suns</span></label>
+      <label class="chip" id="chip-Trailblazers" data-slot="" title="Trailblazers, 1970-71 to 2026-27"><input type="checkbox" id="fr-Trailblazers" value="Trailblazers" aria-label="POR Trailblazers" autocomplete="off"><b>POR</b> <span class="nm">Trailblazers</span></label>
+      <label class="chip" id="chip-Kings" data-slot="" title="Kings, 1948-49 to 2026-27 (codes: ROC, CIN, KCO, KCK, SAC)"><input type="checkbox" id="fr-Kings" value="Kings" aria-label="SAC Kings" autocomplete="off"><b>SAC</b> <span class="nm">Kings</span></label>
+      <label class="chip" id="chip-Spurs" data-slot="" title="Spurs, 1967-68 to 2026-27 (codes: DLC, TEX, SAA, SAS)"><input type="checkbox" id="fr-Spurs" value="Spurs" aria-label="SAS Spurs" autocomplete="off"><b>SAS</b> <span class="nm">Spurs</span></label>
+      <label class="chip" id="chip-Raptors" data-slot="" title="Raptors, 1995-96 to 2026-27"><input type="checkbox" id="fr-Raptors" value="Raptors" aria-label="TOR Raptors" autocomplete="off"><b>TOR</b> <span class="nm">Raptors</span></label>
+      <label class="chip" id="chip-Jazz" data-slot="" title="Jazz, 1974-75 to 2026-27 (codes: NOJ, UTA)"><input type="checkbox" id="fr-Jazz" value="Jazz" aria-label="UTA Jazz" autocomplete="off"><b>UTA</b> <span class="nm">Jazz</span></label>
+      <label class="chip" id="chip-Wizards" data-slot="" title="Wizards, 1961-62 to 2026-27 (codes: CHP, CHZ, BAL, CAP, WSB, WAS)"><input type="checkbox" id="fr-Wizards" value="Wizards" aria-label="WAS Wizards" autocomplete="off"><b>WAS</b> <span class="nm">Wizards</span></label></div>
+  <details id="oldFran"><summary>Older franchises: 15 defunct NBA and BAA, 8 ABA only</summary>
+    <div class="grp-title">Defunct NBA and BAA franchises</div>
+    <div class="chips" role="group" aria-label="Defunct NBA and BAA franchises"><label class="chip" id="chip-Packers" data-slot="" title="Packers, 1949-50 to 1949-50"><input type="checkbox" id="fr-Packers" value="Packers" aria-label="AND Packers" autocomplete="off"><b>AND</b> <span class="nm">Packers</span></label>
+      <label class="chip" id="chip-Baltimore" data-slot="" title="Baltimore, 1947-48 to 1953-54"><input type="checkbox" id="fr-Baltimore" value="Baltimore" aria-label="BLB Baltimore" autocomplete="off"><b>BLB</b> <span class="nm">Baltimore</span></label>
+      <label class="chip" id="chip-Stags" data-slot="" title="Stags, 1946-47 to 1949-50"><input type="checkbox" id="fr-Stags" value="Stags" aria-label="CHS Stags" autocomplete="off"><b>CHS</b> <span class="nm">Stags</span></label>
+      <label class="chip" id="chip-Rebels" data-slot="" title="Rebels, 1946-47 to 1946-47"><input type="checkbox" id="fr-Rebels" value="Rebels" aria-label="CLR Rebels" autocomplete="off"><b>CLR</b> <span class="nm">Rebels</span></label>
+      <label class="chip" id="chip-Denver" data-slot="" title="Denver, 1949-50 to 1949-50"><input type="checkbox" id="fr-Denver" value="Denver" aria-label="DNN Denver" autocomplete="off"><b>DNN</b> <span class="nm">Denver</span></label>
+      <label class="chip" id="chip-Falcons" data-slot="" title="Falcons, 1946-47 to 1946-47"><input type="checkbox" id="fr-Falcons" value="Falcons" aria-label="DTF Falcons" autocomplete="off"><b>DTF</b> <span class="nm">Falcons</span></label>
+      <label class="chip" id="chip-Jets" data-slot="" title="Jets, 1948-49 to 1948-49"><input type="checkbox" id="fr-Jets" value="Jets" aria-label="INJ Jets" autocomplete="off"><b>INJ</b> <span class="nm">Jets</span></label>
+      <label class="chip" id="chip-Olympians" data-slot="" title="Olympians, 1949-50 to 1952-53"><input type="checkbox" id="fr-Olympians" value="Olympians" aria-label="INO Olympians" autocomplete="off"><b>INO</b> <span class="nm">Olympians</span></label>
+      <label class="chip" id="chip-Ironmen" data-slot="" title="Ironmen, 1946-47 to 1946-47"><input type="checkbox" id="fr-Ironmen" value="Ironmen" aria-label="PIT Ironmen" autocomplete="off"><b>PIT</b> <span class="nm">Ironmen</span></label>
+      <label class="chip" id="chip-Steamrollers" data-slot="" title="Steamrollers, 1946-47 to 1948-49"><input type="checkbox" id="fr-Steamrollers" value="Steamrollers" aria-label="PRO Steamrollers" autocomplete="off"><b>PRO</b> <span class="nm">Steamrollers</span></label>
+      <label class="chip" id="chip-Redskins" data-slot="" title="Redskins, 1949-50 to 1949-50"><input type="checkbox" id="fr-Redskins" value="Redskins" aria-label="SHE Redskins" autocomplete="off"><b>SHE</b> <span class="nm">Redskins</span></label>
+      <label class="chip" id="chip-Bombers" data-slot="" title="Bombers, 1946-47 to 1949-50"><input type="checkbox" id="fr-Bombers" value="Bombers" aria-label="STB Bombers" autocomplete="off"><b>STB</b> <span class="nm">Bombers</span></label>
+      <label class="chip" id="chip-Huskies" data-slot="" title="Huskies, 1946-47 to 1946-47"><input type="checkbox" id="fr-Huskies" value="Huskies" aria-label="TRH Huskies" autocomplete="off"><b>TRH</b> <span class="nm">Huskies</span></label>
+      <label class="chip" id="chip-Waterloo" data-slot="" title="Waterloo, 1949-50 to 1949-50"><input type="checkbox" id="fr-Waterloo" value="Waterloo" aria-label="WAT Waterloo" autocomplete="off"><b>WAT</b> <span class="nm">Waterloo</span></label>
+      <label class="chip" id="chip-Capitols" data-slot="" title="Capitols, 1946-47 to 1950-51"><input type="checkbox" id="fr-Capitols" value="Capitols" aria-label="WSC Capitols" autocomplete="off"><b>WSC</b> <span class="nm">Capitols</span></label></div>
+    <div class="grp-title">ABA only (1967-68 to 1975-76)</div>
+    <div class="chips" role="group" aria-label="ABA only franchises"><label class="chip" id="chip-Floridians" data-slot="" title="Floridians, 1967-68 to 1971-72 (codes: MNM, MMF, FLO)"><input type="checkbox" id="fr-Floridians" value="Floridians" aria-label="FLO Floridians" autocomplete="off"><b>FLO</b> <span class="nm">Floridians</span></label>
+      <label class="chip" id="chip-Colonels" data-slot="" title="Colonels, 1967-68 to 1975-76"><input type="checkbox" id="fr-Colonels" value="Colonels" aria-label="KEN Colonels" autocomplete="off"><b>KEN</b> <span class="nm">Colonels</span></label>
+      <label class="chip" id="chip-Sounds" data-slot="" title="Sounds, 1967-68 to 1974-75 (codes: NOB, MMP, MMT, MMS)"><input type="checkbox" id="fr-Sounds" value="Sounds" aria-label="MMS Sounds" autocomplete="off"><b>MMS</b> <span class="nm">Sounds</span></label>
+      <label class="chip" id="chip-Condors" data-slot="" title="Condors, 1967-68 to 1971-72 (codes: PTP, MNP, PTC)"><input type="checkbox" id="fr-Condors" value="Condors" aria-label="PTC Condors" autocomplete="off"><b>PTC</b> <span class="nm">Condors</span></label>
+      <label class="chip" id="chip-Sails" data-slot="" title="Sails, 1972-73 to 1975-76 (codes: SDA, SDS)"><input type="checkbox" id="fr-Sails" value="Sails" aria-label="SDS Sails" autocomplete="off"><b>SDS</b> <span class="nm">Sails</span></label>
+      <label class="chip" id="chip-Spirits" data-slot="" title="Spirits, 1967-68 to 1975-76 (codes: HSM, CAR, SSL)"><input type="checkbox" id="fr-Spirits" value="Spirits" aria-label="SSL Spirits" autocomplete="off"><b>SSL</b> <span class="nm">Spirits</span></label>
+      <label class="chip" id="chip-Stars" data-slot="" title="Stars, 1967-68 to 1975-76 (codes: ANA, LAS, UTS)"><input type="checkbox" id="fr-Stars" value="Stars" aria-label="UTS Stars" autocomplete="off"><b>UTS</b> <span class="nm">Stars</span></label>
+      <label class="chip" id="chip-Squires" data-slot="" title="Squires, 1967-68 to 1975-76 (codes: OAK, WSA, VIR)"><input type="checkbox" id="fr-Squires" value="Squires" aria-label="VIR Squires" autocomplete="off"><b>VIR</b> <span class="nm">Squires</span></label></div>
+  </details>
 </section>
 
 <section id="best" aria-labelledby="h-best">
@@ -177,19 +300,20 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
   <p class="sub">NBA team-seasons, 1946-47 to 2025-26 (2026-27 is in progress and not ranked). ABA seasons are left out:
     the two leagues never played each other, so their ratings are on separate scales.</p>
   <div class="tables2">
-    <div><h3>Top 25 by peak Elo in the season</h3><div class="tw"><table id="t-peak"></table></div></div>
-    <div><h3>Top 25 by Elo at the end of the season (playoffs included)</h3><div class="tw"><table id="t-end"></table></div></div>
+    <div><h3>Top 25 by peak Elo in the season</h3><div class="tw r25"><table id="t-peak" class="best"></table></div></div>
+    <div><h3>Top 25 by Elo at the end of the season (playoffs included)</h3><div class="tw r25"><table id="t-end" class="best"></table></div></div>
   </div>
-  <p class="note" id="peakFlag"></p>
+  <p class="note phone">&#9733; won the title that season.</p>
+  <p class="note" id="peakFlag">No 2026-27 team has yet reached the top-25 peak level (season in progress, not ranked).</p>
 </section>
 
 <section id="upsets" aria-labelledby="h-upsets">
   <h2 id="h-upsets">Biggest upsets</h2>
   <p class="sub">The 25 lowest pre-game win probabilities that won (NBA games, home court included).
-    Probabilities are the ratings' own pre-game numbers for past games. <span id="upsetSites"></span></p>
+    Probabilities are the ratings' own pre-game numbers for past games. <span id="upsetSites">All 50 are road wins.</span></p>
   <div class="tables2">
-    <div><h3>Regular season</h3><div class="tw"><table id="t-up-reg"></table></div></div>
-    <div><h3>Playoffs</h3><div class="tw"><table id="t-up-po"></table></div></div>
+    <div><h3>Regular season</h3><div class="tw r25 two"><table id="t-up-reg" class="stack up"></table></div></div>
+    <div><h3>Playoffs</h3><div class="tw r25 two"><table id="t-up-po" class="stack up"></table></div></div>
   </div>
 </section>
 
@@ -211,7 +335,7 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
   <h2 id="h-champions">Champions</h2>
   <p class="sub">NBA (and BAA) champions with the champion's Elo after the final game; ABA champions are marked on the franchise lines as hollow dots.
     Source: Wikidata for 1949-50 to 2020-21; the winner of the season's last playoff game otherwise (the two agree on all 72 of 72 seasons where both exist).</p>
-  <details open><summary>Table: champions by season</summary><div class="tw"><table id="t-champ"></table></div></details>
+  <details open><summary>Table: champions by season</summary><div class="tw"><table id="t-champ" class="stack champs"></table></div></details>
 </section>
 
 <section id="method" aria-labelledby="h-method">
@@ -224,7 +348,7 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
     <li>1946-47 to 2014-15: run on FiveThirtyEight's game list. This run reproduces their published ratings to within 0.001 Elo on
       all but four of 126,314 team-games (the 2015 Finals, where their file's update implies a different game-5 margin).</li>
     <li>2015-16 on: the same method on the eoinamoore game list, regular season (NBA Cup group and knockout games included) and playoffs.
-      Left out: <span id="m-cup"></span> NBA Cup finals (they do not count in the standings) and <span id="m-playin"></span> play-in games.</li>
+      Left out: <span id="m-cup">4</span> NBA Cup finals (they do not count in the standings) and <span id="m-playin">37</span> play-in games.</li>
     <li>Neutral sites from 2015-16: international games and the Las Vegas Cup semifinals (ESPN's neutral-site flag, plus games at the same
       arenas), and the 2020 bubble (no home court; FiveThirtyEight's file has no precedent for it).</li>
     <li>Franchise lines follow FiveThirtyEight's franchise grouping (for example, Charlotte 1988-2002, code CHH, sits on the New Orleans line).</li>
@@ -236,7 +360,7 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
   <p class="note" id="render-status" data-ok="0">not rendered</p>
 </section>
 </main>
-<footer>Ratings computed locally. <span id="m-counts"></span></footer>
+<footer>Ratings computed locally. <span id="m-counts">77,719 games rated (63,157 from FiveThirtyEight's list to 2014-15, 14,562 from the eoinamoore list since), 1946-11-01 to 2026-12-21.</span></footer>
 
 <script src="data/meta.js"></script>
 <script src="data/franchises.js"></script>
@@ -245,9 +369,11 @@ footer { padding-bottom: 28px; font-size: 13px; color: var(--ink-2); }
 <script>
 (function () {
 'use strict';
-document.getElementById('loading').hidden = true;
 var META = window.HIST_META, FRAN = window.HIST_FRAN, LINES = window.HIST_LINES, T = window.HIST_TABLES;
-if (!META || !FRAN || !LINES || !T) { throw new Error('data files missing (data/*.js)'); }
+if (!META || !FRAN || !LINES || !T) {
+  document.getElementById('loading').textContent = 'The ratings data did not load. Reload the page to try again.';
+  throw new Error('data files missing (data/*.js)');
+}
 
 var SVGNS = 'http://www.w3.org/2000/svg';
 var EPOCH = Date.UTC(1946, 10, 1);
@@ -290,6 +416,7 @@ function lastIdxLE(D, x) { // last index with D[i] <= x, or -1
   while (lo <= hi) { var m = (lo + hi) >> 1; if (D[m] <= x) { ans = m; lo = m + 1; } else hi = m - 1; }
   return ans;
 }
+// value of the last [start, value] run whose start is at or before i
 function runAt(runs, i) { var r = runs[0]; for (var k = 0; k < runs.length && runs[k][0] <= i; k++) r = runs[k]; return r[1]; }
 
 // ---------- selection state ----------
@@ -303,43 +430,71 @@ function select(id) {
 function deselect(id) { state.sel = state.sel.filter(function (s) { return s !== id; }); delete state.slot[id]; }
 function colorOf(id) { return 'var(' + SLOTS[state.slot[id]] + ')'; }
 
+// ---------- line files ----------
+// data/lines.js carries the franchises drawn at the start; each other franchise has its own file, loaded when it is picked.
+var loading = {};
+function loadLine(id) {
+  if (LINES[id] || loading[id]) return;
+  loading[id] = true;
+  var s = document.createElement('script');
+  s.src = 'data/lines_' + id + '.js';
+  s.onload = function () { delete loading[id]; if (!LINES[id]) { failed(); return; } if (state.sel.indexOf(id) >= 0) refresh(); };
+  s.onerror = failed;
+  function failed() {
+    delete loading[id]; s.parentNode.removeChild(s); deselect(id);
+    refresh(franName(id) + ' did not load. Pick it again to retry.');
+  }
+  document.head.appendChild(s);
+}
+function franName(id) { return franById[id].code + ' ' + id; }
+function ready() { return state.sel.filter(function (id) { return LINES[id]; }); }
+
 // ---------- picker ----------
-var picker = document.getElementById('picker');
-var GROUPS = [['current', 'Current franchises'], ['defunct', 'Defunct NBA and BAA franchises'], ['aba', 'ABA only (1967-68 to 1975-76)']];
+// The chips are in the page's HTML: label #chip-<id> around checkbox #fr-<id>.
 var chipById = {};
-GROUPS.forEach(function (g) {
-  var box = el('div', { 'class': 'grp' });
-  box.appendChild(el('div', { 'class': 'grp-title' }, g[1]));
-  var chips = el('div', { 'class': 'chips' });
-  FRAN.filter(function (f) { return f.group === g[0]; }).forEach(function (f) {
-    var lab = el('label', { 'class': 'chip', title: f.id + ', ' + f.first + ' to ' + f.last + (f.codes.length > 1 ? ' (codes: ' + f.codes.join(', ') + ')' : '') });
-    var cb = el('input', { type: 'checkbox', value: f.id, 'aria-label': f.code + ' ' + f.id });
-    var key = el('span', { 'class': 'key' });
-    lab.appendChild(cb); lab.appendChild(key);
-    lab.appendChild(document.createTextNode(f.code + ' ' + f.id));
-    cb.addEventListener('change', function () { if (cb.checked) select(f.id); else deselect(f.id); refresh(); });
-    chips.appendChild(lab);
-    chipById[f.id] = { lab: lab, cb: cb, key: key, f: f };
-  });
-  box.appendChild(chips);
-  picker.appendChild(box);
+FRAN.forEach(function (f) {
+  var c = chipById[f.id] = { lab: document.getElementById('chip-' + f.id), cb: document.getElementById('fr-' + f.id), f: f, hit: true };
+  c.cb.addEventListener('change', function () { toggle(f.id, c.cb.checked); });
 });
-document.getElementById('franSearch').addEventListener('input', function (e) {
-  var q = e.target.value.trim().toLowerCase();
-  Object.keys(chipById).forEach(function (id) {
-    var c = chipById[id], f = c.f;
-    var hit = !q || f.id.toLowerCase().indexOf(q) >= 0 || f.codes.some(function (x) { return x.toLowerCase().indexOf(q) >= 0; });
-    c.lab.style.display = hit ? '' : 'none';
+function toggle(id, on) {
+  if (on) { select(id); if (state.sel.indexOf(id) >= 0) loadLine(id); } else deselect(id);
+  refresh();
+}
+var search = document.getElementById('franSearch'), oldFran = document.getElementById('oldFran'), openedBySearch = false;
+function bestHit(q) { // an exact code first (any code the franchise has used), then an exact name, then the first match
+  var hits = FRAN.filter(function (f) { return chipById[f.id].hit; });
+  function first(test) { return hits.filter(test)[0]; }
+  return first(function (f) { return f.code.toLowerCase() === q; }) || first(function (f) { return f.codes.join(' ').toLowerCase().split(' ').indexOf(q) >= 0; }) ||
+    first(function (f) { return f.id.toLowerCase() === q; }) || hits[0];
+}
+function runSearch() {
+  var q = search.value.trim().toLowerCase(), n = 0, old = false;
+  FRAN.forEach(function (f) {
+    var c = chipById[f.id];
+    c.hit = !q || f.id.toLowerCase().indexOf(q) >= 0 || f.codes.some(function (x) { return x.toLowerCase().indexOf(q) >= 0; });
+    c.lab.style.display = c.hit ? '' : 'none';
+    if (c.hit) { n++; if (f.group !== 'current') old = true; }
   });
+  if (q && old && !oldFran.open) { oldFran.open = true; openedBySearch = true; }
+  if ((!q || !old) && openedBySearch) { oldFran.open = false; openedBySearch = false; }
+  var b = q && n ? bestHit(q).id : null;
+  note(!q ? HINT : !n ? 'No franchise matches.' : 'Enter ' + (state.sel.indexOf(b) >= 0 ? 'takes off ' : 'picks ') + franName(b) + '.');
+  return b;
+}
+search.addEventListener('input', runSearch);
+search.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  var id = runSearch(); if (!id) return;
+  var on = state.sel.indexOf(id) < 0;
+  if (on && state.sel.length >= MAXSEL) { note(FULL); return; }
+  search.value = ''; runSearch(); toggle(id, on);
+  if (!loading[id]) note(franName(id) + (on ? ' added.' : ' taken off.'));
 });
 document.getElementById('clearSel').addEventListener('click', function () { state.sel.slice().forEach(deselect); refresh(); });
 
 // ---------- range controls ----------
 var yFrom = document.getElementById('yFrom'), yTo = document.getElementById('yTo');
-for (var y = minY; y <= maxY; y++) {
-  yFrom.appendChild(el('option', { value: y }, seasonLabel(y)));
-  yTo.appendChild(el('option', { value: y }, seasonLabel(y)));
-}
 yFrom.value = state.from; yTo.value = state.to;
 var eraButtons = Array.prototype.slice.call(document.querySelectorAll('button[data-era]'));
 function setEra(name) {
@@ -373,11 +528,12 @@ var tipEl = el('div', { 'class': 'tooltip', role: 'status', 'aria-live': 'polite
 
 function drawLines() {
   lineBox.textContent = '';
-  var W = Math.max(320, lineBox.clientWidth || 900), small = W < 560;
-  var H = small ? 300 : 420, mL = 44, mR = state.sel.length && state.sel.length <= 4 ? 48 : 12, mT = 10, mB = 26;
+  var W = Math.max(240, lineBox.clientWidth || 900), small = W < 560;
+  var H = lineBox.clientHeight || (small ? 300 : 420), mL = 44, mR = state.sel.length && state.sel.length <= 4 ? 48 : 12, mT = 10, mB = 26;
   var x0 = META.seasonDays[state.from][0] - 20, x1 = META.seasonDays[state.to][1] + 20;
   var lo = Infinity, hi = -Infinity, vis = {};
-  state.sel.forEach(function (id) {
+  var drawn = ready();
+  drawn.forEach(function (id) {
     var s = series(id), a = lastIdxLE(s.D, x0 - 1) + 1, b = lastIdxLE(s.D, x1);
     vis[id] = [a, b];
     for (var i = a; i <= b; i++) { if (s.E[i] < lo) lo = s.E[i]; if (s.E[i] > hi) hi = s.E[i]; }
@@ -414,7 +570,7 @@ function drawLines() {
   var defs = sv('defs'); var cp = sv('clipPath', { id: clipId });
   cp.appendChild(sv('rect', { x: mL, y: 0, width: W - mL - mR, height: H - mB })); defs.appendChild(cp); svg.appendChild(defs);
   var lg = sv('g', { 'clip-path': 'url(#' + clipId + ')' });
-  state.sel.forEach(function (id) {
+  drawn.forEach(function (id) {
     var s = series(id), r = vis[id], a = r[0], b = r[1];
     if (b < a) return;
     var parts = [];
@@ -427,7 +583,7 @@ function drawLines() {
   // champion marks
   var mg = sv('g', { 'class': 'champ-marks' });
   var surf = cssVar('--surface') || '#fcfcfb';
-  state.sel.forEach(function (id) {
+  drawn.forEach(function (id) {
     (champsByFran[id] || []).forEach(function (c) {
       if (c.day < x0 || c.day > x1) return;
       var aba = c.lg === 'ABA';
@@ -453,6 +609,10 @@ function drawLines() {
   svg.appendChild(ch);
   var ov = sv('rect', { x: mL, y: mT, width: W - mL - mR, height: H - mT - mB, fill: 'transparent' });
   svg.appendChild(ov);
+  if (!state.sel.length) {
+    var none = sv('text', { 'class': 'dlabel', x: (mL + W - mR) / 2, y: H / 2, 'text-anchor': 'middle' });
+    none.textContent = 'Pick a franchise below to draw its line.'; svg.appendChild(none);
+  }
   var cur = null;
   function show(day) {
     day = Math.max(x0, Math.min(x1, day)); cur = day;
@@ -461,14 +621,13 @@ function drawLines() {
     tipEl.textContent = '';
     tipEl.appendChild(el('div', { 'class': 'when' }, fmtDay(day)));
     var rows = [];
-    state.sel.forEach(function (id) {
+    drawn.forEach(function (id) {
       var s = series(id), i = lastIdxLE(s.D, day);
       if (i < 0 || day - s.D[i] > 300) return; // before the franchise's first game, or long after it folded
       var L = s.L, fl = L.f[i], won = L.p[i] > L.q[i], opp = FRAN[L.o[i]];
       var site = fl & 2 ? 'vs ' : fl & 4 ? 'at ' : 'neutral vs ';
       var yid = runAt(L.s, i);
-      var os = series(opp.id), oi = lastIdxLE(os.D, s.D[i]);
-      var oppCode = oi >= 0 ? runAt(os.L.c, oi) : opp.code;
+      var oppCode = runAt(opp.runs, s.D[i]);
       var desc = runAt(L.c, i) + ', after ' + (won ? 'W ' : 'L ') + L.p[i] + '-' + L.q[i] + ' ' + site +
         oppCode + ', ' + fmtDay(s.D[i]) + (fl & 1 ? ', playoffs' : '') + ' (' + seasonLabel(yid) + ')';
       rows.push({ id: id, v: s.E[i], desc: desc });
@@ -480,8 +639,9 @@ function drawLines() {
       row.appendChild(k); row.appendChild(el('span', { 'class': 'v' }, f1(r.v)));
       row.appendChild(el('span', { 'class': 'd' }, r.desc)); tipEl.appendChild(row);
     });
-    if (!rows.length) tipEl.appendChild(el('div', { 'class': 'd' }, state.sel.length ? 'No selected franchise played around this date.' : 'Pick a franchise above.'));
+    if (!rows.length) tipEl.appendChild(el('div', { 'class': 'd' }, state.sel.length ? 'No selected franchise played around this date.' : 'Pick a franchise below.'));
     tipEl.hidden = false;
+    tipEl.style.left = '0px';
     var bw = lineBox.clientWidth, scale = bw / W, left = px * scale + 14;
     var tw = tipEl.offsetWidth || 240;
     if (left + tw > bw) left = Math.max(0, px * scale - tw - 14);
@@ -508,40 +668,55 @@ function drawLines() {
 
 function drawLegend() {
   var lg = document.getElementById('legend'); lg.textContent = '';
-  state.sel.forEach(function (id) {
-    var it = el('span', { 'class': 'item' }); var k = el('span', { 'class': 'key' }); k.style.background = colorOf(id);
-    it.appendChild(k); it.appendChild(document.createTextNode(franById[id].code + ' ' + id)); lg.appendChild(it);
+  lg.classList.toggle('many', state.sel.length > 4);
+  state.sel.forEach(function (id, i) {
+    var b = el('button', { type: 'button', 'class': 'item', 'data-slot': state.slot[id], 'aria-label': 'Take ' + franName(id) + ' off the chart' });
+    b.appendChild(el('span', { 'class': 'key' }));
+    b.appendChild(el('b', null, franById[id].code)); b.appendChild(el('span', { 'class': 'nm' }, id));
+    b.appendChild(el('span', { 'class': 'x', 'aria-hidden': 'true' }, '\u00d7'));
+    b.addEventListener('click', function () {
+      toggle(id, false);
+      var left = lg.children; (left[Math.min(i, left.length - 1)] || document.getElementById('clearSel')).focus();
+    });
+    lg.appendChild(b);
   });
-  if (state.sel.length) {
-    var a = el('span', { 'class': 'item' }); a.appendChild(el('span', { 'class': 'dot fill' })); a.appendChild(document.createTextNode('NBA/BAA title')); lg.appendChild(a);
-    var b = el('span', { 'class': 'item' }); b.appendChild(el('span', { 'class': 'dot' })); b.appendChild(document.createTextNode('ABA title')); lg.appendChild(b);
-  }
 }
 
+var HINT = document.getElementById('pickNote').textContent;
+var FULL = 'Eight franchises selected (the most this chart shows). Clear one to pick another.';
+function note(text) { document.getElementById('pickNote').textContent = text; }
 function syncPicker() {
   var full = state.sel.length >= MAXSEL;
-  Object.keys(chipById).forEach(function (id) {
-    var c = chipById[id], on = state.sel.indexOf(id) >= 0;
-    c.cb.checked = on; c.lab.classList.toggle('on', on);
+  FRAN.forEach(function (f) {
+    var c = chipById[f.id], on = state.sel.indexOf(f.id) >= 0;
+    c.cb.checked = on; c.lab.classList.toggle('on', on); c.lab.setAttribute('data-slot', on ? state.slot[f.id] : '');
     c.cb.disabled = !on && full; c.lab.classList.toggle('disabled', !on && full);
-    c.key.style.background = on ? colorOf(id) : 'transparent';
+    c.lab.classList.toggle('busy', on && !LINES[f.id]);
   });
-  document.getElementById('pickNote').textContent = full ? 'Eight franchises selected (the most this chart shows). Clear one to pick another.' : '';
+  document.getElementById('pickCount').textContent = state.sel.length + ' of ' + MAXSEL + ' picked';
 }
 
-function refresh() { syncPicker(); drawLegend(); drawLines(); }
+// Redraw everything that shows the selection. message replaces the picker's usual note.
+function refresh(message) {
+  syncPicker(); drawLegend(); drawLines();
+  var wait = state.sel.filter(function (id) { return !LINES[id]; });
+  note(message || (wait.length ? 'Loading ' + wait.map(franName).join(', ') + '\u2026' : state.sel.length >= MAXSEL ? FULL : HINT));
+}
 
 // ---------- tables ----------
 function fillTable(id, cols, rows, rowAttrs) {
   var t = document.getElementById(id); t.textContent = '';
   var thead = el('thead'), tr = el('tr');
-  cols.forEach(function (c) { tr.appendChild(el('th', { 'class': c.num ? 'num' : null, scope: 'col' }, c.h)); });
+  function cls(c) { return [c.num ? 'num' : '', c.c || ''].join(' ').trim() || null; }
+  // explicit roles: a table laid out as a grid on a phone keeps its rows and cells for a screen reader
+  t.setAttribute('role', 'table'); tr.setAttribute('role', 'row');
+  cols.forEach(function (c) { tr.appendChild(el('th', { 'class': cls(c), scope: 'col', role: 'columnheader' }, c.h)); });
   thead.appendChild(tr); t.appendChild(thead);
   var tb = el('tbody');
   rows.forEach(function (r, i) {
-    var row = el('tr', rowAttrs ? rowAttrs(r, i) : null);
+    var row = el('tr', rowAttrs ? rowAttrs(r, i) : null); row.setAttribute('role', 'row');
     cols.forEach(function (c) {
-      var v = c.f(r, i), td = el('td', { 'class': c.num ? 'num' : null });
+      var v = c.f(r, i), td = el('td', { 'class': cls(c), role: 'cell' });
       if (v && v.nodeType) td.appendChild(v); else td.textContent = v == null ? '' : v;
       row.appendChild(td);
     });
@@ -554,35 +729,26 @@ var teamCols = function (which) {
   return [
     { h: '#', num: true, f: function (r, i) { return i + 1; } },
     { h: 'Season', f: function (r) { return r.season; } },
-    { h: 'Team', f: function (r) { return r.code; } },
+    { h: 'Team', c: 'c-team', f: function (r) { return r.code; } },
     { h: 'Elo', num: true, f: function (r) { return f1(r.elo); } },
     { h: which === 'peak' ? 'Peak date' : 'Last game', f: function (r) { return r.date; } },
     { h: 'W-L', num: true, f: function (r) { return r.w + '-' + r.l; } },
-    { h: 'Title', f: champCell }
+    { h: 'Title', c: 'c-title', f: champCell }
   ];
 };
-fillTable('t-peak', teamCols('peak'), T.topPeak, function (r) { return { 'data-check': 'peak-' + r.season + '-' + r.code }; });
-fillTable('t-end', teamCols('end'), T.topEnd, function (r) { return { 'data-check': 'end-' + r.season + '-' + r.code }; });
-document.getElementById('peakFlag').textContent = T.currentPeakFlag.length
-  ? '2026-27 so far: ' + T.currentPeakFlag.map(function (r) { return r.code + ' peaked at ' + r.peak.toFixed(1); }).join('; ') + ', which would rank in the top 25.'
-  : 'No 2026-27 team has yet reached the top-25 peak level (season in progress, not ranked).';
+fillTable('t-peak', teamCols('peak'), T.topPeak, function (r) { return { 'data-check': 'peak-' + r.season + '-' + r.code, 'class': r.champ ? 'won' : null }; });
+fillTable('t-end', teamCols('end'), T.topEnd, function (r) { return { 'data-check': 'end-' + r.season + '-' + r.code, 'class': r.champ ? 'won' : null }; });
 
 var upCols = [
-  { h: '#', num: true, f: function (r, i) { return i + 1; } },
-  { h: 'Date', f: function (r) { return r.date; } },
-  { h: 'Winner', f: function (r) { return r.w + (r.site === 'away' ? ' at ' : r.site === 'home' ? ' vs ' : ' (neutral) vs ') + r.l; } },
-  { h: 'Score', num: true, f: function (r) { return r.score; } },
-  { h: 'Win prob.', num: true, f: function (r) { return (100 * r.p).toFixed(1) + '%'; } },
-  { h: 'Elo W / L', num: true, f: function (r) { return f1(r.we) + ' / ' + f1(r.le); } }
+  { h: '#', num: true, c: 'a', f: function (r, i) { return i + 1; } },
+  { h: 'Date', c: 'e', f: function (r) { return r.date; } },
+  { h: 'Winner', c: 'b', f: function (r) { return r.w + (r.site === 'away' ? ' at ' : r.site === 'home' ? ' vs ' : ' (neutral) vs ') + r.l; } },
+  { h: 'Score', num: true, c: 'c', f: function (r) { return r.score; } },
+  { h: 'Win prob.', num: true, c: 'd', f: function (r) { return (100 * r.p).toFixed(1) + '%'; } },
+  { h: 'Elo W / L', num: true, c: 'f', f: function (r) { return f1(r.we) + ' / ' + f1(r.le); } }
 ];
 fillTable('t-up-reg', upCols, T.upsetsReg, function (r) { return { 'data-check': 'upset-reg-' + r.date + '-' + r.w }; });
 fillTable('t-up-po', upCols, T.upsetsPo, function (r) { return { 'data-check': 'upset-po-' + r.date + '-' + r.w }; });
-(function () {
-  var all = T.upsetsReg.concat(T.upsetsPo), away = all.filter(function (r) { return r.site === 'away'; }).length;
-  document.getElementById('upsetSites').textContent = away === all.length
-    ? 'All ' + all.length + ' are road wins.' : away + ' of the ' + all.length + ' are road wins.';
-})();
-
 function pct(x) { return (100 * x).toFixed(1); }
 fillTable('t-home', [
   { h: 'Season', f: function (r) { var s = el('span', null, r.group); if (r.mark) s.appendChild(el('span', { 'class': 'mark' }, r.mark)); return s; } },
@@ -595,20 +761,20 @@ fillTable('t-home', [
 
 var nbaChamps = T.champions.filter(function (c) { return c.lg === 'NBA'; }).slice().reverse();
 fillTable('t-champ', [
-  { h: 'Season', f: function (r) { return r.season; } },
-  { h: 'Champion', f: function (r) { return r.code; } },
-  { h: 'Franchise', f: function (r) { return r.fran; } },
-  { h: 'Runner-up', f: function (r) { return r.runner; } },
-  { h: 'Final game', f: function (r) { return r.date; } },
-  { h: 'Elo after', num: true, f: function (r) { return f1(r.elo); } },
-  { h: 'Source', f: function (r) { return r.source; } }
+  { h: 'Season', c: 'a', f: function (r) { return r.season; } },
+  { h: 'Champion', c: 'b', f: function (r) { return r.code; } },
+  { h: 'Franchise', c: 'c', f: function (r) { return r.fran; } },
+  { h: 'Runner-up', c: 'd', f: function (r) { return r.runner; } },
+  { h: 'Final game', c: 'f', f: function (r) { return r.date; } },
+  { h: 'Elo after', num: true, c: 'e', f: function (r) { return f1(r.elo); } },
+  { h: 'Source', c: 'g', f: function (r) { return r.source; } }
 ], nbaChamps, function (r) { return { 'data-check': 'champ-' + r.season }; });
 
 // ---------- home advantage charts ----------
 function drawSeasonChart(boxId, key, loK, hiK, opts) {
   var box = document.getElementById(boxId); box.textContent = '';
   var rows = T.homeAdv;
-  var W = Math.max(320, box.clientWidth || 900), small = W < 560, H = small ? 220 : 260, mL = 44, mR = 14, mT = 10, mB = 26;
+  var W = Math.max(240, box.clientWidth || 900), small = W < 560, H = box.clientHeight || (small ? 220 : 260), mL = 44, mR = 14, mT = 10, mB = 26;
   var ya = Math.min.apply(null, rows.map(function (r) { return r[loK]; })), yb = Math.max.apply(null, rows.map(function (r) { return r[hiK]; }));
   ya = Math.min(ya, opts.ref); yb = Math.max(yb, opts.ref);
   var st = niceStep(yb - ya, small ? 4 : 5); ya = Math.floor(ya / st) * st; yb = Math.ceil(yb / st) * st;
@@ -649,7 +815,7 @@ function drawSeasonChart(boxId, key, loK, hiK, opts) {
   // annotations
   var bub = rows.filter(function (r) { return r.group === '2019-20 bubble'; })[0];
   var ann = [];
-  if (bub) ann.push({ x: X(xpos(bub)), y: Y(bub[key]), t: 'bubble' });
+  if (bub) ann.push({ x: X(xpos(bub)), y: Y(bub[hiK]) + 16, t: 'bubble' });  // beside the top of its interval, clear of the line
   var c21 = rows.filter(function (r) { return r.y === 2021; })[0];
   if (c21) ann.push({ x: X(c21.y), y: Y(c21[key]), t: 'no/limited crowds' });
   ann.forEach(function (a, i) {
@@ -666,6 +832,7 @@ function drawSeasonChart(boxId, key, loK, hiK, opts) {
       var row = el('div', null); row.appendChild(el('span', { 'class': 'v' }, opts.fmtTip(r[key])));
       row.appendChild(el('span', { 'class': 'd' }, '  95%: ' + opts.fmtTip(r[loK]) + ' to ' + opts.fmtTip(r[hiK]) + ', n = ' + r.n + ' games'));
       tip.appendChild(row); tip.hidden = false;
+      tip.style.left = '0px';
       var bw = box.clientWidth, sc = bw / W, left = X(xpos(r)) * sc + 10, tw = tip.offsetWidth || 220;
       if (left + tw > bw) left = Math.max(0, X(xpos(r)) * sc - tw - 10);
       tip.style.left = left + 'px'; tip.style.top = '4px';
@@ -682,17 +849,14 @@ function drawHome() {
     fmt: function (v) { return (v > 0 ? '+' : '') + v; }, fmtTip: function (v) { return (v > 0 ? '+' : '') + v.toFixed(2) + ' pts'; } });
 }
 
-document.getElementById('m-cup').textContent = META.cupFinalsLeftOut;
-document.getElementById('m-playin').textContent = META.playinLeftOut;
-document.getElementById('m-counts').textContent = META.nGames.toLocaleString('en-US') + ' games rated (' +
-  META.nGames538.toLocaleString('en-US') + ' from FiveThirtyEight\'s list to 2014-15, ' + META.nGamesCsv.toLocaleString('en-US') +
-  ' from the eoinamoore list since), ' + META.firstGame + ' to ' + META.lastGame + '.';
-
-['Celtics', 'Lakers', 'Warriors', 'Bulls'].forEach(function (id) { if (franById[id]) select(id); });
+META.defaults.forEach(select);
 refresh();
 drawHome();
-var rt = null;
-window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { drawLines(); drawHome(); }, 150); });
+var rt = null, drawnW = lineBox.clientWidth;
+window.addEventListener('resize', function () {
+  clearTimeout(rt);
+  rt = setTimeout(function () { if (lineBox.clientWidth !== drawnW) { drawnW = lineBox.clientWidth; drawLines(); drawHome(); } }, 150);
+});
 if (window.matchMedia) {
   var mq = window.matchMedia('(prefers-color-scheme: dark)');
   if (mq.addEventListener) mq.addEventListener('change', function () { drawLines(); drawHome(); });

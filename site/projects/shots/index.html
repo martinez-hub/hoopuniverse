@@ -39,6 +39,7 @@ h1 { font-size: 22px; margin: 0 0 2px; letter-spacing: -0.01em; }
 .ctl > span { text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
 select, input[type=text], input[type=search], button { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 input[type=search] { width: 230px; max-width: 100%; }
+#season { min-width: 178px; }
 button { cursor: pointer; }
 button:hover, select:hover { border-color: var(--ink-3); }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
@@ -52,6 +53,7 @@ button:hover, select:hover { border-color: var(--ink-3); }
 .hidden { display: none !important; }
 .flag { margin: 12px 0 0; padding: 10px 12px; background: var(--flag-bg); color: var(--flag-ink); border: 1px solid var(--flag-line); border-radius: 6px; font-size: 14px; }
 .info { margin: 10px 0 0; color: var(--ink-2); font-size: 13px; }
+#info { min-height: 1.45em; }   /* held when a season has nothing to say, so the map stays put from season to season */
 .main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 24px; margin-top: 16px; }
 @media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
 .court-box { position: relative; }
@@ -59,7 +61,7 @@ svg.court { width: 100%; height: auto; display: block; touch-action: none; }
 .court .floor { fill: var(--court); }
 .court .ln { fill: none; stroke: var(--court-line); stroke-width: 2; }
 .court .ln.dash { stroke-dasharray: 6 6; }
-.court .lbl { fill: var(--ink-3); font-size: 13px; }
+.court .lbl { fill: var(--ink-2); font-size: 13px; }
 .court .hx { stroke: var(--bg); stroke-width: 0.8; }
 .court .hx.hot { stroke: var(--ink); stroke-width: 1.6; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
@@ -71,6 +73,8 @@ h2 { font-size: 17px; margin: 0 0 4px; }
 .sub { color: var(--ink-2); font-size: 13px; margin: 0 0 10px; }
 table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { vertical-align: bottom; }
+.tw { overflow-x: auto; }
 th:first-child, td:first-child { text-align: left; }
 th { color: var(--ink-2); font-weight: 600; font-size: 12px; }
 tr.total td { font-weight: 600; border-top: 2px solid var(--line); }
@@ -78,24 +82,49 @@ tr.total td { font-weight: 600; border-top: 2px solid var(--line); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .list { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
 .list table td, .list table th { padding: 4px 8px; }
+#zones th, .list table th, .list table:not(.career) td:first-child { white-space: normal; }
 .list tr.sel td { background: var(--court); font-weight: 600; }
 .list tr.click { cursor: pointer; }
 .list tr.click:hover td { background: var(--court); }
 .lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 22px; }
 @media (max-width: 860px) { .lower { grid-template-columns: minmax(0, 1fr); } }
-.spark { width: 100%; height: auto; display: block; }
+.spark { width: 100%; height: 190px; display: block; }
 .spark .axis { stroke: var(--line); stroke-width: 1; }
 .spark .ln { fill: none; stroke: var(--accent); stroke-width: 2; }
 .spark .dot { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
-.spark text { fill: var(--ink-3); font-size: 11px; }
+.spark text { fill: var(--ink-2); font-size: 11px; }
 .spark .hit { fill: transparent; cursor: pointer; }
 footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; }
 footer p { margin: 6px 0; }
 #selftest { white-space: pre-wrap; font-size: 11px; }
+@media (max-width: 620px) {
+  .court .lbl { font-size: 17px; }
+  table { font-size: 12.5px; }
+  th { font-size: 11.5px; white-space: normal; }
+  th, td, .list table td, .list table th { padding: 5px 3px; }
+  #zones td:first-child { white-space: normal; text-wrap: balance; }
+  .list table.career td:nth-child(2) { white-space: normal; }
+  #zones.lg th:nth-child(n+6), #zones.lg td:nth-child(n+6) { display: none; }  /* the league against itself */
+}
+@media (max-width: 380px) {
+  table { font-size: 12px; }
+  th { font-size: 11px; }
+  th, td, .list table td, .list table th { padding: 5px 2px; }
+}
+/* the space the first view needs, held until it is drawn */
+.loading svg.court { background: var(--court); }
+.loading #summary, .loading #zone-note, .loading #list-sub { min-height: 1.45em; }
+.loading .legend { min-height: 55px; }
+.loading .list { min-height: 362px; }
+.loading #zones td { color: var(--ink-3); }
+@media (max-width: 620px) {
+  #info, .loading #label, .loading #summary { min-height: 2.9em; }
+  .loading .legend { min-height: 89px; }
+}
 </style>
-<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script><link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/project-shell.css"><meta name="description" content="NBA shot charts since 1996-97: where shots come from and how well they go in, for the league, any team or any player."><style>@media (max-width:760px){ #zones{ display:block; overflow-x:auto; max-width:100%; } }</style></head>
+<script>(function(){var t;try{t=localStorage.getItem('hu-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script><link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/project-shell.css"><meta name="description" content="NBA shot charts since 1996-97: where shots come from and how well they go in, for the league, any team or any player."></head>
 <body><nav class="hu-bar" aria-label="Hoop Universe"><a class="hu-bar-home" href="../../"><img src="../../assets/favicon.svg" alt="" width="20" height="20">Hoop Universe</a><a class="hu-bar-link" href="../../#projects-h">All projects</a></nav>
-<div class="wrap">
+<div class="wrap loading" id="wrap">
 <main>
   <h1>Shot chart explorer</h1>
   <p class="label" id="label">Descriptive. Data through ...</p>
@@ -109,8 +138,8 @@ footer p { margin: 6px 0; }
       </div>
     </div>
     <label class="ctl"><span>Season</span><select id="season"></select></label>
-    <label class="ctl" id="team-ctl"><span>Team</span><select id="team"></select></label>
-    <label class="ctl" id="player-ctl"><span>Player</span>
+    <label class="ctl hidden" id="team-ctl"><span>Team</span><select id="team"></select></label>
+    <label class="ctl hidden" id="player-ctl"><span>Player</span>
       <input type="search" id="player" list="players" placeholder="Type a name" autocomplete="off" spellcheck="false">
       <datalist id="players"></datalist>
     </label>
@@ -120,22 +149,27 @@ footer p { margin: 6px 0; }
     <div class="ctl"><span>Seasons</span><button type="button" id="play" aria-pressed="false">Play</button></div>
   </div>
 
+  <script>
+  // a link to a team or a player has its box in place before the first paint
+  (function () { var v = (location.hash.match(/[#&]v=(team|player)\b/) || [])[1]; if (v) document.getElementById(v + '-ctl').classList.remove('hidden'); })();
+  </script>
+
   <div id="flag" class="flag hidden" role="note"></div>
   <p id="info" class="info">Loading the shot data…</p>
 
   <div class="main">
     <div class="court-box" id="court-box">
-      <svg class="court" id="court" viewBox="-6 -24 512 500" role="img" aria-label="Shot map"></svg>
+      <svg class="court" id="court" viewBox="-6 -28 512 504" role="img" aria-label="Shot map"></svg>
       <div class="tip hidden" id="tip"></div>
       <div class="legend" id="legend"></div>
     </div>
     <div>
       <h2 id="title">League</h2>
       <p class="sub" id="summary"></p>
-      <table id="zones" aria-label="Shots by zone">
+      <div class="tw"><table id="zones" class="lg" aria-label="Shots by zone">
         <thead><tr><th>Zone</th><th>FGA</th><th>FGM</th><th>FG%</th><th>Share</th><th>League FG%</th><th>vs league</th></tr></thead>
-        <tbody></tbody>
-      </table>
+        <tbody><tr><td>Restricted area</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>Paint (non-RA)</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>Mid-range</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>Left corner 3</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>Right corner 3</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>Above the break 3</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>Backcourt</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr class="total"><td>All shots</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr></tbody>
+      </table></div>
       <p class="info" id="zone-note"></p>
     </div>
   </div>
@@ -280,14 +314,14 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
 (function () { var ce = console.error; console.error = function () { PAGE_ERRORS.push('console.error: ' + Array.prototype.join.call(arguments, ' ')); return ce.apply(console, arguments); }; })();
 </script>
 <script src="data/meta.js"></script>
-<script src="data/index.js"></script>
 <script src="data/league.js"></script>
 <script id="app">
 (function () {
   'use strict';
-  var M = SHOTS.meta, IX = SHOTS.index, LG = SHOTS.league;
+  var M = SHOTS.meta, LG = SHOTS.league;
+  var IX = null;   // names, player seasons and teams: data/index.js, loaded when a team or player view needs it
   var $ = function (id) { return document.getElementById(id); };
-  if (!M || !IX || !LG) { $('info').textContent = 'The data files in data/ did not load. Keep shots.html next to its data folder.'; return; }
+  if (!M || !LG) { $('info').textContent = 'The data files in data/ did not load. Keep shots.html next to its data folder.'; return; }
   var H = M.hex, NS = 'http://www.w3.org/2000/svg', ZN = M.zoneNames;
   var LAST = M.seasons[M.seasons.length - 1];
   var state = { view: 'league', season: LAST, po: false, team: null, pid: null };
@@ -357,7 +391,16 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
   }
 
   // ---------- index helpers
-  var playerSeasons = IX.ps;
+  var playerSeasons = {}, indexLoad = null;
+  function ensureIndex() {
+    if (!indexLoad) {
+      indexLoad = (SHOTS.index ? Promise.resolve() : loadScript('data/index.js')).then(function () {
+        IX = SHOTS.index; playerSeasons = IX.ps; labelPlayers();
+      });
+      indexLoad.catch(function () { indexLoad = null; });   // the next pick tries again
+    }
+    return indexLoad;
+  }
   function psRow(pid, s) { var r = playerSeasons[String(pid)] || []; for (var i = 0; i < r.length; i++) if (r[i][0] === s) return r[i]; return null; }
   function seasonsWithShots(pid, t) {
     return (playerSeasons[String(pid)] || []).filter(function (r) { return t === 'po' ? r[6] > 0 : r[2] > 0; }).map(function (r) { return r[0]; });
@@ -375,7 +418,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
 
   // player search labels (names are shared by some players: add their seasons)
   var labelToPid = {}, pidToLabel = {};
-  (function () {
+  function labelPlayers() {
     var byName = {};
     Object.keys(IX.names).forEach(function (p) { var n = IX.names[p]; (byName[n] = byName[n] || []).push(p); });
     var dl = $('players'), opts = [];
@@ -391,7 +434,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
     var frag = document.createDocumentFragment();
     opts.forEach(function (o) { frag.appendChild(el('option', { value: o })); });
     dl.appendChild(frag);
-  })();
+  }
 
   // ---------- controls
   function fillSeasons() {
@@ -417,7 +460,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
     document.querySelectorAll('#view input').forEach(function (i) { i.checked = i.value === state.view; });
     $('team-ctl').classList.toggle('hidden', state.view !== 'team');
     $('player-ctl').classList.toggle('hidden', state.view !== 'player');
-    fillSeasons(); fillTeams();
+    fillSeasons(); if (IX) fillTeams();
     if (state.view === 'player' && state.pid && document.activeElement !== $('player')) $('player').value = pidToLabel[String(state.pid)] || '';
     var hasPo = !!M.hasPlayoffs[String(state.season)];
     $('po').disabled = !hasPo && !state.po;
@@ -436,7 +479,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
     if (o.s && M.labels[o.s]) state.season = +o.s;
     if (o.po === '1') state.po = true;
     if (o.t && /^\d+$/.test(o.t)) state.team = o.t;
-    if (o.p && IX.names[o.p]) state.pid = o.p;
+    if (o.p && /^\d+$/.test(o.p)) state.pid = o.p;
   }
 
   // keep state consistent: team exists in season, player has the season, etc.
@@ -446,7 +489,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
       if (!state.team || ts.indexOf(String(state.team)) < 0) state.team = ts[0];
     }
     if (state.view === 'player') {
-      if (!state.pid) state.pid = seasonLeader(state.season);
+      if (!state.pid || !IX.names[state.pid]) state.pid = seasonLeader(state.season);
       var ss = (playerSeasons[String(state.pid)] || []).map(function (r) { return r[0]; });
       if (ss.length && ss.indexOf(state.season) < 0) state.season = nearest(ss, state.season);
     }
@@ -514,7 +557,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
 
   function drawLegend(mode) {
     var lg = $('legend'); lg.textContent = '';
-    var sz = svgEl('svg', { width: 150, height: 26, viewBox: '0 0 150 26', 'aria-hidden': 'true' });
+    var sz = svgEl('svg', { width: 160, height: 26, viewBox: '0 0 160 26', 'aria-hidden': 'true' });
     [0.28, 0.5, 0.75, 1].forEach(function (s, i) { sz.appendChild(svgEl('path', { d: hexPath(10 + i * 22, 13, 9 * s), fill: cssVar('--ink-3') })); });
     var t1 = svgEl('text', { x: 96, y: 17, fill: cssVar('--ink-2'), 'font-size': 11 }); t1.textContent = 'more shots'; sz.appendChild(t1);
     lg.appendChild(sz);
@@ -578,6 +621,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
   // ---------- zone table
   function drawZones(z, lz, isLeague) {
     var zt = SC.zoneTable(z, isLeague ? null : lz, ZN), tb = $('zones').tBodies[0]; tb.textContent = '';
+    $('zones').classList.toggle('lg', isLeague);
     zt.rows.forEach(function (r) {
       var tr = el('tr');
       tr.appendChild(el('td', {}, r.zone));
@@ -677,7 +721,8 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
     var t = tag(), svg = $('spark'); svg.textContent = '';
     var pts = M.seasons.map(function (s) { var L = LG[String(s)] && LG[String(s)][t]; return L ? [s, SC.threeShare(L.z, M.zones)] : null; }).filter(Boolean);
     if (!pts.length) return;
-    var x0 = 40, x1 = 505, y0 = 160, y1 = 15, lo = 0, hi = 0.5;
+    var w = svg.clientWidth || 520, x0 = 40, x1 = w - 15, y0 = 160, y1 = 15, lo = 0, hi = 0.5;
+    svg.setAttribute('viewBox', '0 0 ' + w + ' 190');
     var sx = function (s) { return x0 + (s - M.seasons[0]) / (M.seasons[M.seasons.length - 1] - M.seasons[0]) * (x1 - x0); };
     var sy = function (v) { return y0 - (v - lo) / (hi - lo) * (y0 - y1); };
     [0, 0.25, 0.5].forEach(function (v) {
@@ -685,13 +730,14 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
       var tx = svgEl('text', { x: x0 - 6, y: sy(v) + 4, 'text-anchor': 'end' }); tx.textContent = Math.round(v * 100) + '%'; svg.appendChild(tx);
     });
     svg.appendChild(svgEl('path', { d: pts.map(function (p, i) { return (i ? 'L' : 'M') + sx(p[0]).toFixed(1) + ',' + sy(p[1]).toFixed(1); }).join(''), 'class': 'ln' }));
-    [M.seasons[0], 2010, M.seasons[M.seasons.length - 1]].forEach(function (s) {
-      var tx = svgEl('text', { x: sx(s), y: 180, 'text-anchor': 'middle' }); tx.textContent = M.labels[String(s)]; svg.appendChild(tx);
+    [M.seasons[0], 2010, LAST].forEach(function (s) {
+      var tx = svgEl('text', { x: s === LAST ? w - 1 : sx(s), y: 180, 'text-anchor': s === LAST ? 'end' : 'middle' }); tx.textContent = M.labels[String(s)]; svg.appendChild(tx);
     });
     pts.forEach(function (p) {
       if (p[0] === state.season) {
         svg.appendChild(svgEl('circle', { cx: sx(p[0]), cy: sy(p[1]), r: 5, 'class': 'dot' }));
-        var tx = svgEl('text', { x: Math.min(x1 - 40, sx(p[0]) + 8), y: sy(p[1]) - 9 }); tx.textContent = pct(p[1]); svg.appendChild(tx);
+        var left = sx(p[0]) > x0 + 45;   // the line rises to the right, so the upper left is clear
+        var tx = svgEl('text', { x: sx(p[0]) + (left ? -6 : 8), y: sy(p[1]) - 9, 'text-anchor': left ? 'end' : 'start' }); tx.textContent = pct(p[1]); svg.appendChild(tx);
       }
       var hit = svgEl('rect', { x: sx(p[0]) - 8, y: y1 - 10, width: 16, height: y0 - y1 + 20, 'class': 'hit' });
       var ttl = svgEl('title', {}); ttl.textContent = M.labels[String(p[0])] + ': ' + pct(p[1]) + ' of FGA were threes'; hit.appendChild(ttl);
@@ -747,13 +793,24 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
     } else {
       $('zones').tBodies[0].textContent = ''; $('summary').textContent = sub; $('zone-note').textContent = '';
     }
+    $('list').classList.toggle('career', state.view === 'player');
     if (state.view === 'player') drawCareer(); else if (state.view === 'team') drawRoster(); else drawLeagueList();
     drawSpark();
+    $('wrap').classList.remove('loading');
     return out;
   }
 
   var lastRender = null;
   function update() {
+    if (state.view !== 'league' && !IX) {
+      $('info').textContent = 'Loading the teams and players…';
+      current = ensureIndex().then(update, function (e) {
+        PAGE_ERRORS.push(String(e && e.message || e));
+        state.view = 'league';
+        return update().then(function (r) { $('info').textContent = 'The teams and players did not load. Pick Team or Player again to retry.'; return r; });
+      });
+      return current;
+    }
     normalise(); syncControls(); writeHash();
     var t = tag(), s = state.season;
     var need = state.view !== 'league' && LG[String(s)] && LG[String(s)][t];
@@ -793,6 +850,8 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
   document.querySelectorAll('#view input').forEach(function (i) {
     i.addEventListener('change', function () { if (i.checked) { stopPlay(); state.view = i.value; update(); } });
   });
+  // a pointer or the keyboard reaching the view switch starts the load early
+  ['pointerover', 'focusin'].forEach(function (type) { $('view').addEventListener(type, function () { ensureIndex().catch(function () {}); }); });
   $('season').addEventListener('change', function () { stopPlay(); state.season = +$('season').value; update(); });
   $('team').addEventListener('change', function () { stopPlay(); state.team = $('team').value; update(); });
   $('po').addEventListener('change', function () { stopPlay(); state.po = $('po').checked; update(); });
@@ -809,12 +868,17 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
 
   // ---------- page text
   $('label').textContent = 'Descriptive. Data through ' + M.dataThrough + '.';
-  $('label').appendChild(el('span', { style: 'color:var(--ink-3)' }, ' (Last game in the 2026-27 shot file; US Eastern dates.)'));
+  $('label').appendChild(el('span', {}, ' (Last game in the 2026-27 shot file; US Eastern dates.)'));
   $('credit').textContent = M.credit;
   $('excl').textContent = 'Left out everywhere: play-in games and the NBA Cup final. Seasons that failed our completeness check stay on the page with a flag.';
 
   readHash();
   var ready = update();
+  var sparkW = $('spark').clientWidth, rt = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () { if ($('spark').clientWidth !== sparkW) { sparkW = $('spark').clientWidth; drawSpark(); } }, 150);
+  });
 
   // ---------- self-test (?selftest=1&spot=pid:season,...): drives the real controls, writes JSON into #selftest
   var q = location.search + '&' + location.hash.replace('#', '&');
@@ -833,7 +897,7 @@ window.addEventListener('unhandledrejection', function (e) { PAGE_ERRORS.push('r
       var n = function (k) { return +tr.querySelector('td[data-k="' + k + '"]').textContent.replace(/,/g, ''); };
       return { fga: n('fga'), fgm: n('fgm') };
     }
-    var chain = ready;
+    var chain = ready.then(ensureIndex);
     M.seasons.forEach(function (s) {
       chain = chain.then(function () { return setView('league'); })
         .then(function () { return setPo(false); })

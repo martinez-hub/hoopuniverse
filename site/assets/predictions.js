@@ -1,14 +1,18 @@
-// Hoop Universe predictions page (moved from the personal site 2026-12-18): renders the JSON that the nbaPredicts pipeline
-// publishes every morning to https://martinez-hub.github.io/nbaPredicts/data/.
+// Predictions page: renders the JSON the nbaPredicts pipeline publishes several times a day to https://martinez-hub.github.io/nbaPredicts/data/.
 (function () {
   var root = document.getElementById('nba');
   if (!root) return;
 
-  // A same-origin path override (?data=/some/dir/) for local previews.
+  // A same-origin path override (?data=/some/dir/) for local previews. It is resolved against the page and kept only
+  // when it stays on this origin: URL parsing reads "/\host/" as "//host/", another site. The base stays absolute
+  // because a resolved path can itself start with "//" (from "/.//host/"), which fetch would read as another host.
   var DATA = 'https://martinez-hub.github.io/nbaPredicts/data/';
   try {
     var q = new URLSearchParams(location.search).get('data');
-    if (q && q.charAt(0) === '/' && q.charAt(1) !== '/') DATA = q.replace(/\/?$/, '/');
+    if (q) {
+      var u = new URL(q, location.href);
+      if (u.origin === location.origin && u.origin !== 'null') DATA = u.origin + u.pathname.replace(/\/?$/, '/');
+    }
   } catch (e) {}
   var REPO = 'https://github.com/martinez-hub/nbaPredicts';
 
@@ -48,23 +52,42 @@
   }
   function round(x) { return x == null ? '–' : String(Math.round(x)); }
   function range(lo, hi) { return lo == null || hi == null ? '' : Math.round(lo) + '–' + Math.round(hi); }
+  // US Eastern calendar date of a Date, as YYYY-MM-DD, built from parts so no locale's date pattern matters.
+  var ET_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+  function etDate(d) {
+    var p = {};
+    ET_DAY.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  // A timestamp string as a Date, or null when it is missing or not a date (new Date(null) would be 1970).
+  function parseTime(v) {
+    var d = typeof v === 'string' && v ? new Date(v) : null;
+    return d && !isNaN(d.getTime()) ? d : null;
+  }
   function fmtDate(iso, opts) {
     // iso is an ET calendar date (YYYY-MM-DD); pin it to noon UTC so no
-    // viewer time zone shifts it to a neighbouring day.
-    return new Date(iso + 'T12:00:00Z').toLocaleDateString(undefined, Object.assign({ timeZone: 'UTC' }, opts));
+    // viewer time zone shifts it to a neighbouring day. Anything else prints nothing.
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+    return new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', Object.assign({ timeZone: 'UTC' }, opts));
   }
+  // Times are US Eastern, like the ET dates the games are grouped under.
   function fmtTime(iso) {
-    return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    var d = parseTime(iso);
+    return d ? d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : '';
   }
-  function fmtStamp(iso) {
-    return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  function fmtStamp(d) {
+    return d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
   }
   function team(data, id) {
     return data.teams[id] || { abbr: id, name: id, short: id };
   }
   function getJSON(name) {
     return fetch(DATA + name, { cache: 'no-cache' }).then(function (r) {
-      if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
+      if (!r.ok) {
+        var err = new Error(name + ': HTTP ' + r.status);
+        err.status = r.status;
+        throw err;
+      }
       return r.json();
     });
   }
@@ -86,6 +109,8 @@
   // ---------------------------------------------------------------- slate
   function strip(data, g) {
     var home = team(data, g.home), away = team(data, g.away);
+    var mkt = marketLine(home, away, g);
+    if (!Number.isFinite(g.p_home)) return el('div', { class: 'strip-wrap' }, el('p', { class: 'strip-none' }, 'No pick yet.'), mkt);
     var pa = 1 - g.p_home;
     var fav = g.p_home >= 0.5 ? 'home' : 'away';
     var bar = el('div', {
@@ -104,6 +129,10 @@
       el('span', { class: fav === 'away' ? 'fav' : '' }, away.abbr + ' ' + pct(pa)),
       el('span', { class: fav === 'home' ? 'fav' : '' }, pct(g.p_home) + ' ' + home.abbr)
     );
+    return el('div', { class: 'strip-wrap' }, bar, labels, mkt);
+  }
+
+  function marketLine(home, away, g) {
     var mkt = null;
     if (g.market && g.market.p_market != null) {
       var mfav = g.market.p_market >= 0.5 ? home : away;
@@ -115,7 +144,7 @@
     } else if (g.uses_line === false) {
       mkt = el('p', { class: 'strip-mkt' }, 'No betting line posted yet; this is the model from team form alone.');
     }
-    return el('div', { class: 'strip-wrap' }, bar, labels, mkt);
+    return mkt;
   }
 
   function playerTable(data, rows, tid) {
@@ -156,7 +185,7 @@
     var ph = g.points.home, pa = g.points.away;
     var card = el('article', { class: 'game' },
       el('header', { class: 'g-head' },
-        el('h3', { class: 'g-teams' }, away.short, el('span', { class: 'g-at' }, ' at '), home.short),
+        el('h4', { class: 'g-teams' }, away.short, el('span', { class: 'g-at' }, ' at '), home.short),
         el('time', { datetime: g.start }, fmtTime(g.start))
       ),
       strip(data, g)
@@ -195,26 +224,49 @@
   function renderSlate(data) {
     var box = document.getElementById('slate');
     box.textContent = '';
-    if (!data.games.length) {
+    var now = new Date();
+    var made = parseTime(data.generated_at);
+    // The pipeline publishes several times a day, so a file this old means its updates did not run.
+    if (made && now - made > 36 * 3600e3) {
+      box.appendChild(el('p', { class: 'nba-note' },
+        'These picks are from ' + fmtDate(etDate(made), { month: 'long', day: 'numeric' }) + '; today\u2019s update has not run yet.'));
+    }
+    // A game stays in the file until the next update replaces it, so drop the ones whose ET date has passed and the
+    // ones that tipped off more than 3 hours ago (they are over). A tip time that does not parse is kept.
+    var today = etDate(now);
+    var over = now.getTime() - 3 * 3600e3;
+    var games = data.games.filter(function (g) {
+      var tip = parseTime(g.start);
+      return g.date >= today && !(tip && tip.getTime() < over);
+    });
+    if (!games.length) {
       box.appendChild(el('p', { class: 'nba-empty' },
-        'No games in the next three days. The next slate shows up here after the morning update.'));
+        'No games in the next three days. New picks appear after the morning update.'));
       return;
     }
     var byDate = {};
     var order = [];
-    data.games.forEach(function (g) {
+    games.forEach(function (g) {
       if (!byDate[g.date]) { byDate[g.date] = []; order.push(g.date); }
       byDate[g.date].push(g);
     });
     order.forEach(function (d) {
       var list = el('div', { class: 'day-games' });
-      byDate[d].forEach(function (g) { list.appendChild(gameCard(data, g)); });
+      byDate[d].forEach(function (g) {
+        try {
+          list.appendChild(gameCard(data, g));
+        } catch (e) {
+          console.error('predictions: game ' + g.game_id + ':', e);
+          list.appendChild(el('p', { class: 'nba-empty' }, 'This game could not be shown right now.'));
+        }
+      });
       box.appendChild(el('div', { class: 'day' },
         el('h3', { class: 'day-date' },
           fmtDate(d, { weekday: 'long' }), el('br'), fmtDate(d, { month: 'long', day: 'numeric' })),
         list));
     });
-    // One orchestrated moment: every strip opens from 50/50 to its value.
+    // Every strip opens from 50/50 to its value. The width is set two frames later, after the 50% start has been
+    // drawn, so the flex-basis transition runs instead of jumping.
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         box.querySelectorAll('.s-away').forEach(function (s) { s.style.flexBasis = s.getAttribute('data-w') + '%'; });
@@ -264,7 +316,9 @@
       items.forEach(function (it) { dl.appendChild(el('dt', null, it[0])); dl.appendChild(el('dd', null, it[1])); });
       box.appendChild(dl);
     }
+  }
 
+  function renderResults(data) {
     var res = document.getElementById('results');
     res.textContent = '';
     if (!data.results.length) return;
@@ -286,7 +340,7 @@
       el('thead', null, el('tr', null,
         el('th', { scope: 'col' }, 'Date'), el('th', { scope: 'col' }, 'Final'),
         el('th', { scope: 'col' }, 'Model pick'), el('th', { scope: 'col' }, 'Projected score'),
-        el('th', { scope: 'col' }, 'Pick'))),
+        el('th', { scope: 'col' }, 'Result'))),
       body)));
   }
 
@@ -313,7 +367,7 @@
     yl.textContent = 'Observed';
     chart.appendChild(yl);
     points.forEach(function (p) {
-      var label = 'Predicted ' + pct(p.predicted) + ', home team won ' + pct(p.observed) + ' of ' + p.n.toLocaleString() + ' games';
+      var label = 'Predicted ' + pct(p.predicted) + ', home team won ' + pct(p.observed) + ' of ' + p.n.toLocaleString('en-US') + ' games';
       var g = svg('g', { class: 'pt', tabindex: '0', role: 'img', 'aria-label': label });
       g.appendChild(svg('circle', { cx: x(p.predicted), cy: y(p.observed), r: 14, class: 'hit-area' }));
       g.appendChild(svg('circle', { cx: x(p.predicted), cy: y(p.observed), r: 5, class: 'dot' }));
@@ -399,7 +453,7 @@
       : 'Today\u2019s update kept the released model, because the fine-tuned head did not forecast the ' +
         ft.holdout_games + ' most recent games any better.';
     return el('p', null, el('b', null, 'Daily fine-tuning. '),
-      'Each morning TimesFM\u2019s output head is retrained on NBA team and player series, ' +
+      'At every update TimesFM\u2019s output head is retrained on NBA team and player series, ' +
       'holding out the ' + ft.holdout_games + ' most recent games, and kept only if it beats the released model on them. ' + today);
   }
 
@@ -410,14 +464,14 @@
     var paras = [
       el('p', null, el('b', null, 'Data. '),
         'Every regular-season, play-in and playoff game since ' + d.first_season + ', ' +
-        d.games.toLocaleString() + ' games and ' + d.player_games.toLocaleString() +
+        d.games.toLocaleString('en-US') + ' games and ' + d.player_games.toLocaleString('en-US') +
         ' player appearances, pulled from ESPN’s public scoreboard data. A scheduled job adds the night’s games early each morning and refreshes the injury report late each afternoon, Eastern time.'),
       el('p', null, el('b', null, 'Winner. '),
         'Each game is described by ' + w.features.length + ' numbers computed only from what was known before tip-off: Elo ratings, recent offensive and defensive efficiency, the four factors, rest and back-to-backs, and each roster\u2019s expected strength, from player plus-minus ratings weighted by projected minutes and each player\u2019s chance of playing in the NBA\u2019s official injury report. A neural network (' +
         w.embedding + ') embeds those numbers and a Gaussian-process head turns the embedding into a win probability, shrinking it toward 50% when a matchup looks unlike its training data.' +
         (w.mirrored ? ' Each training game is used twice, once from each team\u2019s side, and each prediction averages the two views, so the model treats home and away teams consistently.' : '') +
-        ' It is retrained every morning on ' +
-        w.trained_on.toLocaleString() + ' games.' +
+        ' It is retrained at every update on ' +
+        w.trained_on.toLocaleString('en-US') + ' games.' +
         (w.stacked ? ' When a betting line is posted, a second Gaussian-process head takes two inputs, the line\u2019s win probability (several sportsbooks\u2019 median, bookmaker margin removed) and the team-form model\u2019s, and its output is the published pick. Over three seasons that model matched the closing line within noise and did not beat it, nor the opening line: what the features know, the betting market has largely priced in already.' : '')),
       el('p', null, el('b', null, 'Scores and stat lines. '),
         'TimesFM 2.5 reads each team’s points, and each rotation player’s points, rebounds, assists and threes, as a time series of up to ' +
@@ -431,23 +485,50 @@
   }
 
   // ---------------------------------------------------------------- load
+  // Each piece of the stamp (update time, box-score date, season) is shown only when its field is valid.
+  function renderStamp(data) {
+    var made = parseTime(data.generated_at);
+    var through = fmtDate(data.data && data.data.through, { month: 'long', day: 'numeric' });
+    var text = made ? 'Updated ' + fmtStamp(made) : '';
+    if (through) text += (text ? ', with box scores through ' : 'Box scores through ') + through;
+    if (text) text += '.';
+    if (typeof data.season === 'string') text += (text ? ' ' : '') + 'Season ' + data.season.replace('-', '–') + '.';
+    document.getElementById('stamp').textContent = text;
+  }
+
   function fail(err) {
+    console.error('predictions: latest.json:', err);
     document.getElementById('stamp').textContent =
-      'The predictions could not be loaded (' + err.message + '). Reload the page, or check back after the next update.';
+      'The predictions could not be loaded right now. Reload the page, or check back after the next update.';
     document.getElementById('slate').textContent = '';
   }
 
-  getJSON('latest.json').then(function (data) {
-    document.getElementById('stamp').textContent =
-      'Updated ' + fmtStamp(data.generated_at) + ', with box scores through ' +
-      fmtDate(data.data.through, { month: 'long', day: 'numeric' }) + '. Season ' + data.season.replace('-', '–') + '.';
-    renderSlate(data);
-    renderRecord(data);
-    renderMethod(data);
-  }).catch(fail);
+  // Each part renders on its own, so a field missing from one part leaves the others on the page. A part that
+  // throws is logged and its box is cleared (the stamp) or replaced by a short note.
+  var PARTS = [['stamp', renderStamp], ['slate', renderSlate], ['record', renderRecord], ['results', renderResults], ['method', renderMethod]];
 
-  getJSON('backtest.json').then(renderBacktest).catch(function () {
-    document.getElementById('backtest').appendChild(el('p', { class: 'nba-empty' },
-      'The backtest results are not published yet. They are recomputed every Monday.'));
+  getJSON('latest.json').then(function (data) {
+    PARTS.forEach(function (part) {
+      try {
+        part[1](data);
+      } catch (e) {
+        console.error('predictions: ' + part[0] + ':', e);
+        var box = document.getElementById(part[0]);
+        box.textContent = '';
+        if (part[0] !== 'stamp') box.appendChild(el('p', { class: 'nba-empty' }, 'This part could not be shown right now.'));
+      }
+    });
+  }, fail);
+
+  // A 404 means no backtest has been published; anything else (network, bad JSON, a render error) is logged.
+  getJSON('backtest.json').then(renderBacktest).catch(function (err) {
+    var box = document.getElementById('backtest');
+    box.textContent = '';
+    if (err && err.status === 404) {
+      box.appendChild(el('p', { class: 'nba-empty' }, 'The backtest results are not published yet. They are recomputed every Monday.'));
+      return;
+    }
+    console.error('predictions: backtest:', err);
+    box.appendChild(el('p', { class: 'nba-empty' }, 'The backtest results could not be shown right now.'));
   });
 })();

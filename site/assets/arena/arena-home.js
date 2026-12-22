@@ -3,11 +3,10 @@
 // after the page has loaded, three-r170.js and arena-core.js are added as classic scripts, the arena is built
 // from arena-data.json and projects.json, and body data-arena goes "loading" -> "ready" after the first frame.
 // Any error puts the list back (data-arena="list") with one console.warn. home.js renders the list either way.
-import { DATA_URL, etDate, nextSlate, validateProjects } from '../lib.js';
+import { etDate, nextSlate, validateProjects, fmtTip, getJSON, loadLatest, loadProjects } from '../lib.js';
 import { SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap, pressPoint } from './spots.js';
 
 const HERE = new URL('./', import.meta.url);        // assets/arena/
-const SITE = new URL('../../', import.meta.url);    // the site root, where projects.json lives
 const HU = { orange: '#c2410c', ink: '#1b1712', cream: '#f2ece1', ball: '#e8590c' };
 const FONT = 'system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
@@ -29,6 +28,7 @@ const WORDS = {
 // game-preview arena hangs it at 70), so its screens, the whole court and the champion banners above it share the frame.
 const OVERVIEW = { pos: [0, 44, 74], target: [0, 25, 0], fov: 61, maxFov: 72 };   // maxFov: portrait cap
 const BOARD_Y = 46;     // screen centre: bottom of the board about 37 ft above the floor, top about 53 ft
+const ROOF_Y = 104;     // arena-core's roof, where the hangers of the banners and jerseys end
 const RAFTERS_Y = 70;   // centre of the champion banners (8 x 14 ft): above the board's top edge as seen from the overview
 const WNBA_Y = 52;      // centre of the WNBA banner (12 x 18 ft) over the right end
 // The retired jerseys (two, 6 x 8.25 ft) hang over the far right of the court: right of the scoreboard and below the
@@ -76,7 +76,14 @@ const webgl = hasWebGL2();
 function showList(offerArena, label) {
   wantArena = false;
   stopLoop();
-  if (A) { closeCard(); endTour(false); $('arena-slow').hidden = true; }
+  if (A) {   // the arena comes back at the whole arena, with no card, tour or glide left over
+    closeCard();
+    endTour(false);
+    $('arena-slow').hidden = true;
+    A.focus = null;
+    // the camera only once the arena is built: a build that failed part-way has set A but not its controls
+    if (phase === 'ready') glideTo(null, () => { if (A.motion) startIdle(false); }, true);
+  }
   body.dataset.arena = 'list';
   const offer = $('arena-offer');
   if (offer) {
@@ -112,7 +119,7 @@ async function startArena() {   // under reduced motion (after "Show the arena a
   try {
     await pageLoaded();
     const [projects, data] = await Promise.all([
-      getJSON(new URL('projects.json', SITE), 'no-cache'),
+      loadProjects(),
       getJSON(new URL('arena-data.json', HERE), 'default'),
       loadScript('three-r170.js').then(() => loadScript('arena-core.js')),
     ]);
@@ -131,12 +138,6 @@ async function startArena() {   // under reduced motion (after "Show the arena a
 function pageLoaded() {
   if (document.readyState === 'complete') return Promise.resolve();
   return new Promise(resolve => addEventListener('load', resolve, { once: true }));
-}
-
-async function getJSON(url, cache) {
-  const r = await fetch(url, { cache });
-  if (!r.ok) throw new Error(`${url.pathname || url}: HTTP ${r.status}`);
-  return r.json();
 }
 
 const scripts = new Map();
@@ -219,7 +220,7 @@ function heatPainter(floor, through) {
 
 function boardCanvas() { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 600; return cv; }
 
-// The jumbotron: tonight's picks from boardLines(), or a short message.
+// The jumbotron: the next slate's picks from boardLines(), or a short message.
 function drawBoard(info, note, more) {
   const cv = A.board, g = cv.getContext('2d'), W = cv.width, H = cv.height;
   g.fillStyle = '#040406'; g.fillRect(0, 0, W, H);
@@ -245,11 +246,12 @@ function drawBoard(info, note, more) {
 }
 
 async function loadPicks() {
-  const fmtTime = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });   // "TIMES ET" is in the footer
+  const fmtTime = iso => fmtTip(iso).replace(' ET', '');   // "TIMES ET" is in the footer
   try {
-    const latest = await getJSON(new URL('latest.json', DATA_URL), 'default');
-    const slate = nextSlate(latest, etDate(new Date()));
-    const info = boardLines(slate, BOARD_GAMES, { fmtTime, today: etDate(new Date()) });
+    const latest = await loadLatest();
+    const now = new Date(), today = etDate(now);
+    const slate = nextSlate(latest, today, now.getTime());
+    const info = boardLines(slate, BOARD_GAMES, { fmtTime, today });
     if (A) drawBoard(info, 'NEW PICKS AFTER THE MORNING UPDATE', Math.max(0, slate.games.length - info.lines.length));
   } catch (e) {
     if (A) drawBoard({ title: 'PICKS', lines: [] }, 'SEE THE PREDICTIONS PAGE', 0);   // the list below says what failed
@@ -363,7 +365,7 @@ function build(projects, data, motion) {
     });
     const bar = RAFTERS_Y + 7.2;
     addBox(n * pitch + 2, 0.4, 0.4, [0, bar, -48]);
-    for (const x of [-(n * pitch) / 2, (n * pitch) / 2]) addBox(0.15, 104 - bar, 0.15, [x, (104 + bar) / 2, -48]);
+    for (const x of [-(n * pitch) / 2, (n * pitch) / 2]) addBox(0.15, ROOF_Y - bar, 0.15, [x, (ROOF_Y + bar) / 2, -48]);
   }
   // scorer's table: a draft board facing the court
   if (has('scorers-table')) {
@@ -391,7 +393,7 @@ function build(projects, data, motion) {
     const cv = bannerCanvas(384, 576, HU.cream, HU.orange, [['WNBA', 800, 120, HU.orange, 150], ['GAME', 800, 54, HU.ink, 270],
       ['PREDICTOR', 800, 54, HU.ink, 335], [sp.status === 'experimental' ? 'EXPERIMENTAL' : '', 700, 30, HU.orange, 425]]);
     addFlat(cv, 12, 18, [56, WNBA_Y, 0], -Math.PI / 2, 0.75);
-    addBox(0.15, 104 - (WNBA_Y + 9), 0.15, [56, (104 + WNBA_Y + 9) / 2, 0]);
+    addBox(0.15, ROOF_Y - (WNBA_Y + 9), 0.15, [56, (ROOF_Y + WNBA_Y + 9) / 2, 0]);
   }
   // the tunnel: a "Training room" sign over the far-side tunnel mouth
   if (has('tunnel')) {
@@ -412,7 +414,7 @@ function build(projects, data, motion) {
     bar.rotation.y = J.rotY;
     for (const s of [-1, 1]) {   // two hangers from the bar's ends up to the roof
       const x = J.c[0] + ax[0] * s * (J.w + J.gap / 2), z = J.c[2] + ax[2] * s * (J.w + J.gap / 2);
-      addBox(0.12, 104 - top, 0.12, [x, (104 + top) / 2, z]);
+      addBox(0.12, ROOF_Y - top, 0.12, [x, (ROOF_Y + top) / 2, z]);
     }
   }
   // spots: a pulsing ring marker (main camera only) and an invisible pick box (layer 0, which the raycaster tests)
@@ -496,7 +498,8 @@ function presetFor(id) {
   return { pos, target, high: target.y > 30, view: d, fov };
 }
 
-function glideTo(id, done) {
+// instant: jump there with no glide (as under reduced motion).
+function glideTo(id, done, instant) {
   const to = presetFor(id), c = A.controls;
   c.enabled = false; A.idle = null;
   c.maxPolarAngle = Math.PI * (to.high ? 0.64 : 0.47);
@@ -505,7 +508,7 @@ function glideTo(id, done) {
   if (!id) A.dragged = false;   // heading home: the visitor's own look-around is over
   const finish = () => { A.glide = null; c.enabled = true; c.update(); if (done) done(); };
   const there = A.camera.position.distanceTo(to.pos) < 0.5 && c.target.distanceTo(to.target) < 0.5;
-  if (!A.motion || there) {
+  if (instant || !A.motion || there) {
     A.camera.position.copy(to.pos); c.target.copy(to.target); A.camera.lookAt(c.target);
     A.camera.fov = to.fov; A.camera.updateProjectionMatrix();
     finish();
@@ -551,25 +554,32 @@ function openCard(id, opts = {}) {
   if (opts.focus) (inTour ? next : enter).focus({ preventScroll: true });
 }
 
+// Hides the card and resets what an open card sets (data-card, which hides the chips, and the depth of field) even
+// when no card is open, so every way out of a card or the tour ends in the same state. With restoreFocus, a card
+// that was opened from its chip by keyboard gives focus back to that chip; returns whether it did.
 function closeCard(restoreFocus) {
-  if (!A || !A.card) return;
-  const id = A.card;
+  if (!A) return false;
+  const id = A.card, opener = A.opener;
   A.card = null;
+  A.opener = null;
   $('arena-card').hidden = true;
   $('arena-wrap').dataset.card = '';
   R3A.setDof(0);
+  if (!id) return false;
   A.lastInput = performance.now();
-  if (restoreFocus) {
-    const btn = document.querySelector(`#arena-spots [data-spot="${id}"]`);
-    if (btn) btn.focus({ preventScroll: true });
-  }
+  const btn = restoreFocus && opener === id && document.querySelector(`#arena-spots [data-spot="${id}"]`);
+  if (!btn) return false;
+  btn.focus({ preventScroll: true });
+  return true;
 }
 
 // push: a visitor's own pick (a tap or a chip) gets one history entry, ?spot=<id>, so Back (the browser button or
 // the phone's back gesture) returns to the whole arena instead of leaving the site. Later picks replace that entry.
-function showSpot(id, focus, push) {
+// chipKey: opened from its chip by keyboard (closing it by keyboard then focuses that chip again).
+function showSpot(id, focus, push, chipKey) {
   if (A.tour >= 0) endTour(true);
   closeCard(false);
+  A.opener = chipKey ? id : null;
   A.lastInput = performance.now();
   if (push) {
     const url = `${location.pathname}?spot=${encodeURIComponent(id)}`;
@@ -593,11 +603,13 @@ function goHome(viaKeyboard) {
 }
 function homeNow(viaKeyboard) {
   if (A.tour >= 0) endTour(false);
-  closeCard(false);
+  // Before the glide home: focusing a chip runs its focus listener, which starts a glide to that chip's spot, and
+  // the glide home below replaces it.
+  const onChip = closeCard(viaKeyboard);
   A.focus = null;
   A.lastInput = performance.now();
   glideTo(null, () => { if (A.motion) startIdle(false); });
-  if (viaKeyboard) $('arena-wrap').focus({ preventScroll: true });
+  if (viaKeyboard && !onChip) $('arena-wrap').focus({ preventScroll: true });
 }
 
 function buildSpotList() {
@@ -615,7 +627,7 @@ function buildSpotList() {
       if (A.card !== s.spot && A.tour < 0) { closeCard(false); A.lastInput = performance.now(); glideTo(s.spot); }
     });
     b.addEventListener('blur', () => { if (A.focus === s.spot) A.focus = null; });
-    b.addEventListener('click', e => showSpot(s.spot, e.detail === 0, true));   // Enter or Space: detail 0, focus the card
+    b.addEventListener('click', e => showSpot(s.spot, e.detail === 0, true, e.detail === 0));   // Enter or Space: detail 0, focus the card
     li.appendChild(b); ul.appendChild(li);
   }
 }
@@ -640,7 +652,7 @@ function tourNext(viaKeyboard) {
   if (A.tour < 0) return;
   if (A.tour >= A.stops.length - 1) { endTour(false); goHome(viaKeyboard); return; }   // Done: back to the whole arena
   A.tour += 1;
-  A.card = null;
+  A.card = null;   // data-card stays set, so the chips stay hidden between stops; closeCard resets it on any exit
   tourStep(viaKeyboard);
 }
 function endTour(keepCard) {
@@ -704,12 +716,17 @@ function wireScene() {
   canvas.addEventListener('pointerleave', () => { A.hover = null; canvas.style.cursor = ''; });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !A || phase !== 'ready' || body.dataset.arena !== 'ready') return;
+    // Only from the arena or the page itself, not from the nav or a control in the list below. <main> counts as the
+    // page: it takes focus after the skip link or a click on its text (tabindex="-1").
+    const at = document.activeElement;
+    if (at && at !== body && at !== document.querySelector('main') && !$('arena-wrap').contains(at)) return;
     if (A.tour >= 0 || A.card || A.view !== OVERVIEW || A.dragged) goHome(true);
   });
   $('arena-card-close').addEventListener('click', e => goHome(e.detail === 0));
   $('arena-home-btn').addEventListener('click', e => goHome(e.detail === 0));
   addEventListener('popstate', e => {   // Back or Forward between the whole arena and a spot
-    if (!A || phase !== 'ready') return;
+    // not while the plain list is shown: the arena comes back at the whole arena, as showList left it
+    if (!A || phase !== 'ready' || body.dataset.arena === 'list') return;
     const id = e.state && e.state.huSpot;
     if (id && spotById(id)) showSpot(id, false, false);
     else homeNow(A.homeFocus);
@@ -774,7 +791,7 @@ function loop(now) {
     gs.scale.setScalar(size * (lit ? 1.15 : open ? 0.7 : 1) * (0.88 + 0.18 * pulse));
     gs.material.opacity = lit ? 1 : open ? 0.35 : 0.55 + 0.45 * pulse;
   }
-  R3A.frame(t, 0);
+  R3A.frame(A.motion ? t : 0, 0);   // the LED ribbons and the crowd move with the time: still under reduced motion
   R3A.render();
   if (!A.readyAt) {
     A.readyAt = now;
@@ -822,6 +839,7 @@ function wireChrome() {
   setNavHeight();
   addEventListener('resize', setNavHeight);
   const btn = $('arena-list-btn');
+  if (btn && !webgl) btn.hidden = true;   // with no WebGL the page is always the list, so there is nothing to switch
   if (btn) btn.addEventListener('click', e => {
     e.preventDefault();
     if (body.dataset.arena === 'list') { document.querySelector('main').scrollIntoView(); return; }

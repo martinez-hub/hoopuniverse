@@ -1,6 +1,4 @@
-/* Predictions page: ported from the personal site's NBA tab (2026-12-18).
-   Same token names as hu.css; fonts swapped to the Hoop Universe faces. */
-/* ===== NBA predictions ===== */
+/* Predictions page (predictions/index.html), on top of hu.css's tokens and type. */
 .nba-stamp{ font-family:var(--font-mono); font-size:.76rem; color:var(--faint); margin:-1rem 0 2.5rem; }
 .nba-note{ color:var(--muted); font-size:1rem; max-width:68ch; margin:-.6rem 0 1.4rem; }
 .nba-empty{ color:var(--muted); font-style:italic; padding:1.2rem 0 2rem; border-top:1px solid var(--line); }
@@ -30,6 +28,7 @@
 .strip-labels{ display:flex; justify-content:space-between; margin-top:.4rem;
   font-family:var(--font-mono); font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums; }
 .strip-labels .fav{ color:var(--accent); font-weight:500; }
+.strip-none{ font-family:var(--font-mono); font-size:.8rem; color:var(--muted); }
 .s-mkt{ position:absolute; top:-5px; bottom:-5px; width:3px; margin-left:-1.5px; border-radius:2px; background:var(--text); box-shadow:0 0 0 2px var(--bg); }
 .strip-mkt{ margin-top:.25rem; font-family:var(--font-mono); font-size:.72rem; color:var(--faint); display:flex; align-items:center; gap:.45rem; }
 .mkt-key{ display:inline-block; width:3px; height:.8rem; border-radius:2px; background:var(--text); }
@@ -83,7 +82,8 @@
 .calib .axis{ font-family:var(--font-mono); font-size:11px; fill:var(--muted); }
 .calib .dot{ fill:var(--accent); stroke:var(--bg); stroke-width:2; }
 .calib .hit-area{ fill:transparent; }
-.calib .pt{ cursor:default; outline:none; }
+.calib .pt{ cursor:default; }
+.calib .pt:focus:not(:focus-visible){ outline:none; }
 .calib .pt:hover .dot, .calib .pt:focus-visible .dot{ r:7; }
 .calib-fig figcaption{ color:var(--muted); font-size:1rem; max-width:52ch; line-height:1.6; }
 .nba-tip{ position:absolute; z-index:60; max-width:260px; pointer-events:none; background:var(--text); color:var(--bg);

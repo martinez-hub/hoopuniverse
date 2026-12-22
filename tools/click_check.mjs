@@ -344,14 +344,17 @@ async function missed(ctx, w, budget, what) {
     : `${what} NOT after ${fmtS(w.ms)} (page at ${fps} fps): ${brief(w.s)}`;
 }
 
-// Wait until the camera holds still enough to aim at: no glide, and no glow in front moving more than DRIFT_PX per
+// Wait until the camera holds still enough to aim at: no glide, and no glow in front moving more than driftPx per
 // drawn frame, measured between reads at least two frames apart (TWO_FRAMES), since at a low frame rate two quick
-// reads can see the same frame. The overview's sway stays well under that at any frame rate seen here; a drag's
-// spin-down (OrbitControls damping, applied per frame) can take far longer at 2 fps than at 60. Returns the last
-// read with .settled (false: maxMs passed first), .settleMs and .drift (px per frame).
-const DRIFT_PX = 8;
+// reads can see the same frame. Returns the last read with .settled (false: maxMs passed first), .settleMs and
+// .drift (px per frame).
+// DRIFT_PX: from the overview, whose sway stays well under it at any frame rate seen here.
+// DRAG_DRIFT_PX: after a drag. OrbitControls takes dampingFactor (0.08) off the turn's speed each frame, so a glow
+// drifting d px a frame still has about d / 0.08 px to go; this keeps that to half of the 22 px around a glow that a
+// mouse click opens. The spin-down is per frame, so it takes far longer at 2 fps than at 60.
+const DRIFT_PX = 8, DRAG_DRIFT_PX = 0.85;
 const TWO_FRAMES = 'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))';
-async function settle(ctx, maxMs = 8000) {
+async function settle(ctx, maxMs = 8000, driftPx = DRIFT_PX) {
   const t0 = Date.now();
   let a = await snap(ctx), drift = Infinity;
   while (Date.now() - t0 < maxMs) {
@@ -363,7 +366,7 @@ async function settle(ctx, maxMs = 8000) {
       moved = Math.max(moved, p ? Math.hypot(g.x - p.x, g.y - p.y) : 999);
     }
     drift = moved / 2;
-    if (b.state && !b.state.glide && drift < DRIFT_PX) return Object.assign(b, { settled: true, settleMs: Date.now() - t0, drift });
+    if (b.state && !b.state.glide && drift < driftPx) return Object.assign(b, { settled: true, settleMs: Date.now() - t0, drift });
     a = b;
   }
   return Object.assign(a, { settled: false, settleMs: Date.now() - t0, drift });
@@ -457,9 +460,9 @@ async function inputSeen(ctx) {
 // Tap the glow of `spot` where it is drawn now; the card must open with the project's title. dragged: the camera
 // was dragged away from the overview and must still be there (not glided home by the arena's idle timer).
 async function openByGlow(ctx, spot, { dragged = false } = {}) {
-  const s = await settle(ctx, dragged ? DRAG_SETTLE_MS : 8000);
+  const s = await (dragged ? settle(ctx, DRAG_SETTLE_MS, DRAG_DRIFT_PX) : settle(ctx));
   if (dragged && !s.settled) {
-    return { ok: false, text: `${spot}: untestable here: the camera was still turning ${fmtS(s.settleMs)} after the drag (${s.drift.toFixed(0)} px a frame; `
+    return { ok: false, text: `${spot}: untestable here: the camera was still turning ${fmtS(s.settleMs)} after the drag (${s.drift.toFixed(1)} px a frame; `
       + `page at ${await measureFps(ctx)} fps; OrbitControls damping runs per frame), and the arena goes home by itself 20 s after the last input` };
   }
   if (dragged && !s.home) return { ok: false, text: `${spot}: the arena left the dragged view by itself before the tap (Whole arena hidden): ${brief(s)}` };
@@ -580,10 +583,10 @@ async function dragOnce(ctx, scen, dir) {   // dir -1: right to left, +1: left t
   const took = Date.now() - td;   // drag() returns once the page has taken every event, so a busy page makes this long
   const w = await waitFor(ctx, s => s.home, HOME_MS, { grace: GRACE_MS });
   const shown = w.ok ? `shown in ${fmtS(w.ms)}` : `${await missed(ctx, w, HOME_MS, 'shown')}; the drag took ${fmtS(took)} to deliver; ${await inputSeen(ctx)}`;
-  const s = await settle(ctx, DRAG_SETTLE_MS);
+  const s = await settle(ctx, DRAG_SETTLE_MS, DRAG_DRIFT_PX);
   const ok = hit.ok && w.ok && s.scrollY === 0;
   const text = `${ctx.size.touch ? 'swipe' : 'drag'} ${x0}->${x1} at y=${y} (${Math.abs(x1 - x0)} px; start on ${hit.what}): Whole arena button `
-    + `${shown}, scrollY=${s.scrollY}; camera ${s.settled ? `still after ${fmtS(s.settleMs)}` : `still turning after ${fmtS(s.settleMs)} (${s.drift.toFixed(0)} px a frame)`}`;
+    + `${shown}, scrollY=${s.scrollY}; camera ${s.settled ? `still after ${fmtS(s.settleMs)}` : `still turning after ${fmtS(s.settleMs)} (${s.drift.toFixed(1)} px a frame)`}`;
   return { ok, text, s };
 }
 

@@ -43,7 +43,9 @@ HEAD_LINKS = ('<link rel="icon" type="image/svg+xml" href="../../assets/favicon.
 SHELL_THEMES = ("dark", "light")
 OPAQUE = re.compile(r"<script\b.*?</script\s*>|<style\b.*?</style\s*>|<!--.*?-->", re.I | re.S)
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
-META_DESC = re.compile(r"""<meta\b[^>]*?(?<![\w-])name\s*=\s*(["']?)description\1(?=[\s/>])[^>]*>""", re.I)
+# A whole <meta> tag (a ">" inside a quoted value does not end it) and the attributes that have a value.
+META = re.compile(r"""<meta\b(?:"[^"]*"|'[^']*'|[^'">])*>""", re.I)
+ATTR = re.compile(r"""([^\s"'>/=]+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)""")
 
 
 class ImportError_(Exception):
@@ -53,6 +55,12 @@ class ImportError_(Exception):
 def _mask(html: str) -> str:
     """Blank out script, style and comment text so tag counts ignore code and notes."""
     return OPAQUE.sub(lambda m: " " * len(m.group(0)), html)
+
+
+def _is_description(tag: str) -> bool:
+    """Whether a <meta> tag's name attribute is "description"."""
+    return any(key.lower() == "name" and value.strip("\"'/ ").lower() == "description"
+               for key, value in ATTR.findall(tag[len("<meta"):]))
 
 
 def _sha(p: Path) -> str:
@@ -108,7 +116,7 @@ def build(cfg: dict, src: Path, dest: Path) -> list[tuple[str, str]]:
     # One meta description. With a config description, the first existing tag is replaced where it stands,
     # any others are dropped, and with none the tag goes into the injected head below. Without one, the
     # page must carry exactly one meta description of its own, which is kept as it is.
-    found = list(META_DESC.finditer(masked))
+    found = [m for m in META.finditer(masked) if _is_description(m.group(0))]
     if desc is None:
         if len(found) != 1:
             raise ImportError_(f"no description in the config and the page has {len(found)} meta descriptions "

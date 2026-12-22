@@ -238,6 +238,24 @@ class ImportTest(unittest.TestCase):
         self.assertNotIn("old one", html)
         self.assertNotIn("second", html)
 
+    def test_existing_meta_description_with_an_angle_bracket_is_replaced_whole(self):
+        for old in ('<meta name="description" content="Players with PER > 20.">',
+                    '<meta content="Players with PER > 20." name="description">'):
+            with self.subTest(old=old):
+                (self.src / "page.html").write_text(PAGE.replace("</title>", "</title>" + old), encoding="utf-8")
+                self.assertEqual(self.run_import(), 0)
+                html = self.page()
+                self.assertIn('</title><meta name="description" content="A demo page.">', html)
+                self.assertEqual(html.lower().count("description"), 1)
+                self.assertNotIn("20.", html)
+
+    def test_other_meta_tags_that_mention_a_description_are_kept(self):
+        other = ('<meta name="note" content="name=description here">'
+                 '<meta property="og:description" content="shared">')
+        (self.src / "page.html").write_text(PAGE.replace("</title>", "</title>" + other), encoding="utf-8")
+        self.assertEqual(self.run_import(), 0)
+        self.assertIn(other, self.page())
+
     def test_description_text_inside_script_is_left_alone(self):
         code = "<script>var m = '<meta name=\"description\" content=\"in code\">';</script>"
         (self.src / "page.html").write_text(PAGE.replace("<h1>", code + "<h1>"), encoding="utf-8")

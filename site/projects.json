@@ -47,7 +47,7 @@
   {
     "slug": "wnba",
     "title": "WNBA game predictor",
-    "blurb": "An early WNBA win-probability model with its data audit and baseline scores. Experimental.",
+    "blurb": "Can a simple rating for each team predict WNBA games? An early test on 2021-2023 games against one simple guess. Experimental.",
     "href": "projects/wnba/",
     "status": "experimental",
     "added": "2026-12-18",

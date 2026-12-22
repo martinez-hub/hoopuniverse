@@ -4,12 +4,6 @@
   "files": [],
   "title": "Draft picks and the combine",
   "description": "Minutes NBA players get in their first five seasons by draft pick, and a test of whether combine measurements add anything to the pick.",
-  "replacements": [
-    {
-      "old": "Local research page, generated\n2026-12-06 18:45 UTC.",
-      "new": "Page generated 2026-12-06 18:45 UTC.",
-      "why": "drops the 'local research page' internal label; keeps the date"
-    }
-  ],
+  "replacements": [],
   "extra_css": ""
 }

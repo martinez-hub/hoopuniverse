@@ -32,17 +32,22 @@
   </div>
 </nav>
 
-<main class="wrap" id="nba" tabindex="-1">
+<main class="wrap" id="nba" tabindex="-1" data-state="loading">
   <h1 class="page-title">NBA predictions</h1>
-  <p class="lead">Who wins tonight, by how much, and what each rotation player puts up. Win probabilities come from a neural network with a Gaussian-process head, which also says when a matchup is unlike the games it learned from; scores and stat lines come from Google's <a href="https://github.com/google-research/timesfm" target="_blank">TimesFM</a> forecasting model. The win model retrains at every update on every box score since 2012; TimesFM reads each team's and player's recent games, and its output head is re-tuned at every update when that beats the released model.</p>
+  <p class="lead">Who wins tonight, by how much, and what each rotation player puts up. For fun, not betting advice.</p>
+  <details class="g-more about-model">
+    <summary>How these predictions are made</summary>
+    <p>Win probabilities come from a neural network with a Gaussian-process head, which also says when a matchup is unlike the games it learned from; scores and stat lines come from Google's <a href="https://github.com/google-research/timesfm" target="_blank">TimesFM</a> forecasting model. The win model retrains at every update on every box score since 2012; TimesFM reads each team's and player's recent games, and its output head is re-tuned at every update when that beats the released model.</p>
+    <p class="from-latest"><a href="#method-h">The full method</a> is at the end of the page.</p>
+  </details>
   <p class="nba-stamp" id="stamp" aria-live="polite">Loading the latest predictions.</p>
 
-  <section aria-labelledby="slate-h">
+  <section aria-labelledby="slate-h" class="from-latest">
     <h2 class="section-title" id="slate-h">Upcoming games</h2>
     <div id="slate" class="slate"></div>
   </section>
 
-  <section aria-labelledby="record-h">
+  <section aria-labelledby="record-h" class="from-latest">
     <h2 class="section-title" id="record-h">This season so far</h2>
     <p class="nba-note">Each game is scored against the last prediction published before tip-off. Games from before the page went live were predicted afterwards, using only what was known before each tip-off, and are marked.</p>
     <div id="record"></div>
@@ -55,7 +60,7 @@
     <div id="backtest"></div>
   </section>
 
-  <section aria-labelledby="method-h" class="method">
+  <section aria-labelledby="method-h" class="method from-latest">
     <h2 class="section-title" id="method-h">How it works</h2>
     <div id="method"></div>
   </section>
@@ -65,6 +70,6 @@
   <div class="footer-inner"><span>Hoop Universe</span><span>Data: ESPN and NBA.com</span><span>Not affiliated with the NBA or its teams</span><span>Predictions are for fun, not betting advice</span><a href="../about/">About and credits</a></div>
 </footer>
 <script src="../assets/hu.js"></script>
-<script src="../assets/predictions.js"></script>
+<script src="../assets/predictions.js" onerror="document.getElementById('nba').dataset.state='failed';document.getElementById('stamp').textContent='The predictions could not be loaded right now. Reload the page, or check back after the next update.'"></script>
 </body>
 </html>

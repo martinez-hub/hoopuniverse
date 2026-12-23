@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { UNAVAILABLE, groupPreviews, previewsHTML, loadPreviews } from '../site/assets/previews.js';
+import { readFileSync } from 'node:fs';
+import { UNAVAILABLE, SIMULATED, TEAM_COLORS, inkOn, groupPreviews, previewsHTML, loadPreviews } from '../site/assets/previews.js';
 import { fmtTip, fmtDay } from '../site/assets/lib.js';
 
 const G = (date, id, tip, extra = {}) => ({
@@ -28,7 +29,7 @@ test('groupPreviews: newest date first, games by tip then id, each linking to it
   assert.deepEqual(groups.map(g => g.date), ['2026-12-18', '2026-12-17']);
   assert.deepEqual(groups[0].games.map(g => g.id), ['401910133', '401910134', '401910140']);
   assert.deepEqual(groups[0].games[0], {
-    id: '401910133', title: 'Simulated preview: OKC at CHA', teams: 'Thunder at Hornets', tip: '7:00 PM ET',
+    id: '401910133', title: 'Thunder at Hornets', away: 'OKC', home: 'CHA', tip: '7:00 PM ET',
     href: '2026-12-18/401910133/?style=3d',
   });
   assert.equal(groups[0].label, 'Friday, December 18');
@@ -51,7 +52,9 @@ test('previewsHTML: cards with no outcome, probability or predictions link; name
   const m = { schema: 1, games: [G('2026-12-18', '7', '2026-12-19T00:00:00Z', {
     home_name: 'Heat & <i>Co</i>', p_home: 0.81, final: [120, 114], winner: 'MIA', result: 'W', home_score: 120 })] };
   const html = previewsHTML(groupPreviews(m));
-  assert.match(html, /Simulated preview: LAC at MIA/);
+  assert.match(html, /LAC<\/b><b[^>]*>MIA<\/b>/);
+  assert.match(html, /Clippers at Heat/);
+  assert.match(html, /Simulated, not real/);
   assert.match(html, /href="2026-12-18\/7\/\?style=3d"/);
   assert.match(html, /Heat &amp; &lt;i&gt;Co&lt;\/i&gt;/);
   for (const bad of ['81', '120', '114', 'winner', 'MIA wins', 'predictions', '%']) assert.ok(!html.includes(bad), bad);
@@ -148,4 +151,72 @@ test('loadPreviews fetches manifest.json without the cache and renders it', asyn
   assert.deepEqual(asked, ['manifest.json', { cache: 'no-cache' }]);
   assert.equal((html.match(/class="card pv-card"/g) || []).length, 4);
   assert.ok(html.indexOf('Friday, December 18') < html.indexOf('Thursday, December 17'));
+});
+
+test('today\'s games come first, then later days, then past days from the newest', () => {
+  const m = { schema: 1, games: ['17', '18', '19', '20', '21'].map((d, i) => G(`2026-12-${d}`, String(i + 1), `2026-12-${d}T23:00:00Z`)) };
+  const days = today => groupPreviews(m, {}, today).map(g => `${g.date.slice(8)} ${g.when}`.trim());
+  assert.deepEqual(days('2026-12-19'), ['19 Today', '20 Tomorrow', '21', '18 Yesterday', '17']);
+  assert.deepEqual(days('2026-12-21'), ['21 Today', '20 Yesterday', '19', '18', '17']);
+  assert.deepEqual(days('2027-01-01'), ['21', '20', '19', '18', '17']);
+  // the day before the 1st is in the month before
+  const jan = { schema: 1, games: [G('2026-12-31', '1', '2027-01-01T00:00:00Z')] };
+  assert.equal(groupPreviews(jan, {}, '2027-01-01')[0].when, 'Yesterday');
+});
+
+test('the list says when it has no preview for today, and names the nearest days', async () => {
+  const note = 'No previews posted for today. The newest are below.';
+  const html = await loadPreviews(ok(manifest), '2026-12-19');
+  assert.ok(html.startsWith(`<p class="pv-none">${note}</p>`), html.slice(0, 120));
+  assert.match(html, /aria-label="Yesterday, Friday, December 18"><h2 class="section-title">Yesterday <span class="pv-date">Friday, December 18<\/span>/);
+  const onTheDay = await loadPreviews(ok(manifest), '2026-12-18');
+  assert.ok(!onTheDay.includes(note));
+  assert.match(onTheDay, /^<section class="pv-day" aria-label="Today, Friday, December 18">/);
+  assert.ok(!previewsHTML([]).includes(note), 'with nothing at all it only says unavailable');
+});
+
+test('every card puts the matchup first and says "simulated" and "not real"; the page says both too', () => {
+  const html = previewsHTML(groupPreviews(manifest));
+  const cards = html.match(/<a class="card pv-card"[\s\S]*?<\/a>/g);
+  assert.equal(cards.length, 4);
+  for (const c of cards) {
+    const words = c.replace(/<span class="pv-marks" aria-hidden="true">[\s\S]*?<\/b><\/span>/, '').replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+    assert.match(words, /^\|\w[\w ]* at \w[\w ]*\|\d+:\d\d PM ET\|Simulated, not real\|$/);
+  }
+  assert.match(SIMULATED, /simulated.*not real/i);
+  const page = readFileSync(new URL('../site/previews/index.html', import.meta.url), 'utf8').replace(/<\/?strong>/g, '');
+  assert.match(page, /<p class="kicker">Simulated, not real<\/p>\s*<h1/);
+  assert.match(page, /Simulations, not real games; positions illustrative\./);
+});
+
+test('a team\'s mark is readable on its color, and a team without a color still gets a mark', () => {
+  const lum = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  assert.equal(Object.keys(TEAM_COLORS).length, 30);
+  for (const [abbr, color] of Object.entries(TEAM_COLORS)) {
+    assert.match(color, /^#[0-9a-f]{6}$/, abbr);
+    const ink = inkOn(color) === '#fff' ? 1 : 0, l = lum(color);
+    assert.ok((Math.max(ink, l) + 0.05) / (Math.min(ink, l) + 0.05) >= 4.5, abbr);
+  }
+  const html = previewsHTML(groupPreviews({ schema: 1, games: [G('2026-12-18', '1', '2026-12-19T00:00:00Z', { away: 'ZZZ', away_name: 'Stars' })] }));
+  assert.match(html, /<b>ZZZ<\/b><b style="background:#98002e;color:#fff">MIA<\/b>/);
+});
+
+test('the list keeps the footer below the screen while it loads, so nothing is pushed away', () => {
+  const css = readFileSync(new URL('../site/assets/hu.css', import.meta.url), 'utf8');
+  assert.match(css, /#previews\{ min-height:calc\(100vh - 8rem\); \}/);
+});
+
+test('when the script itself does not load, the page stops saying it is loading', () => {
+  const page = readFileSync(new URL('../site/previews/index.html', import.meta.url), 'utf8');
+  const tag = page.match(/<script type="module" src="\.\.\/assets\/previews\.js" onerror="([^"]+)"><\/script>/);
+  assert.ok(tag, 'the script tag has an onerror handler');
+  assert.match(page, /<div id="previews"[^>]*><p class="empty">Loading the previews\.<\/p><\/div>/);
+  const line = { textContent: 'Loading the previews.' }, attrs = { 'aria-busy': 'true' };
+  const box = { children: [line], setAttribute(k, v) { attrs[k] = v; } };
+  new Function('document', tag[1])({ getElementById: id => (id === 'previews' ? box : null) });
+  assert.match(line.textContent, /could not be loaded/);
+  assert.equal(attrs['aria-busy'], 'false');
+  // render_check.py looks for UNAVAILABLE in the page to see that previews.js ran, so the page itself must not hold it
+  assert.ok(!page.includes(UNAVAILABLE));
 });

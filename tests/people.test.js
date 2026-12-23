@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { bend, crowdFigures, decode, solve } from '../site/assets/arena/people.js';
+import { createServer } from 'node:http';
+import { bend, crowdFigures, decode, loadPeople, solve } from '../site/assets/arena/people.js';
 import { BALL_R, CAST, PERIOD, PLAYERS, ballAt, ballsAt, posesAt } from '../site/assets/arena/warmup.js';
 
 const file = gunzipSync(readFileSync(new URL('../site/assets/arena/people.bin', import.meta.url)));
@@ -30,24 +31,39 @@ test('everybody in the cast has a body that has their clothes', () => {
   for (const c of CAST) for (const k of c.parts || ['skin', 'eyes', 'hair', 'shirt', 'shorts', 'socks', 'shoes']) assert.ok(asset.parts[k].pos[c.body], `${k} on body ${c.body}`);
 });
 
-test('in the rest pose the bones leave the body where it is', () => {
-  // the crowd's and the players' matrices take rest joints to posed joints: check it through the head
-  const p = posesAt(3)[8], { m, pts } = solve(asset, 3, p), o = asset.B.head * 16, h = asset.joints[3].head;
-  const got = [0, 1, 2].map(k => m[o + k] * h[0] + m[o + 4 + k] * h[1] + m[o + 8 + k] * h[2] + m[o + 12 + k]);
-  assert.ok(dist(got, pts.head) < 1e-5);
+test('each bone carries the next joint to where the pose puts it', () => {
+  const chain = [['pelvis', 'thigh', 'hip'], ['thigh', 'calf', 'knee'], ['calf', 'foot', 'ankle'], ['clav', 'upA', 'shoulder'], ['upB', 'foA', 'elbow'], ['foA', 'hand', 'wrist'], ['foB', 'hand', 'wrist']];
+  posesAt(3).forEach((p, i) => {
+    const b = CAST[i].body, { m, pts } = solve(asset, b, p);
+    for (const q of ['l', 'r']) for (const [bone, next, point] of chain) {
+      const o = (asset.B[bone] ?? asset.B[`${bone}_${q}`]) * 16, v = asset.joints[b][`${next}_${q}`], got = [0, 1, 2].map(k => m[o + k] * v[0] + m[o + 4 + k] * v[1] + m[o + 8 + k] * v[2] + m[o + 12 + k]);
+      assert.ok(dist(got, pts[`${point}_${q}`]) < 2e-3, `${bone}_${q} of person ${i} puts the ${point} ${dist(got, pts[`${point}_${q}`]).toFixed(3)} ft away`);
+    }
+  });
 });
 
-test('limbs keep their length, reach what they aim at and never snap', () => {
-  let before = null;
-  for (let T = 0; T < SPAN; T += STEP) {
+test('limbs keep their length and reach what they aim at', () => {
+  for (let T = 0; T < SPAN; T += STEP) bodies(T).forEach(({ m, pts }, i) => {
+    const S = asset.sizes[CAST[i].body];
+    assert.ok(m.every(Number.isFinite), `person ${i} at ${T}`);
+    for (const q of ['l', 'r']) {
+      for (const [a, b, l] of [['shoulder', 'elbow', S.arm], ['elbow', 'wrist', S.fore], ['hip', 'knee', S.thigh], ['knee', 'ankle', S.shin]]) assert.ok(Math.abs(dist(pts[`${a}_${q}`], pts[`${b}_${q}`]) - l) < 1e-6, `${a}-${b} of person ${i} at ${T}`);
+      assert.ok(pts['legShort_' + q] < 0.03, `person ${i}'s foot is ${pts['legShort_' + q].toFixed(3)} ft short of its place at ${T.toFixed(2)}`);
+      assert.ok(pts['short_' + q] < 0.12, `person ${i}'s hand is ${pts['short_' + q].toFixed(3)} ft short of its place at ${T.toFixed(2)}`);
+    }
+  });
+});
+
+test('nothing jumps: no joint and no bone changes faster than a body can', () => {
+  const dt = 1 / 240; let before = null;
+  for (let T = 0; T < SPAN; T += dt) {
     const now = bodies(T);
-    now.forEach(({ m, pts }, i) => {
-      const S = asset.sizes[CAST[i].body];
-      assert.ok(m.every(Number.isFinite), `person ${i} at ${T}`);
-      for (const q of ['l', 'r']) {
-        for (const [a, b, l] of [['shoulder', 'elbow', S.arm], ['elbow', 'wrist', S.fore], ['hip', 'knee', S.thigh], ['knee', 'ankle', S.shin]]) assert.ok(Math.abs(dist(pts[`${a}_${q}`], pts[`${b}_${q}`]) - l) < 1e-6, `${a}-${b} of person ${i} at ${T}`);
-        assert.ok(pts['legShort_' + q] < 0.03, `person ${i}'s foot is ${pts['legShort_' + q].toFixed(3)} ft short of its place at ${T.toFixed(2)}`);
-        if (before) for (const k of ['elbow', 'wrist', 'knee', 'ankle']) assert.ok(dist(pts[`${k}_${q}`], before[i].pts[`${k}_${q}`]) < 0.6, `${k} of person ${i} moved ${dist(pts[`${k}_${q}`], before[i].pts[`${k}_${q}`]).toFixed(2)} ft in a frame at ${T.toFixed(2)}`);
+    if (before) now.forEach(({ m, pts }, i) => {
+      for (const k in pts) if (Array.isArray(pts[k])) assert.ok(dist(pts[k], before[i].pts[k]) < 0.2, `${k} of person ${i} jumps ${dist(pts[k], before[i].pts[k]).toFixed(2)} ft at ${T.toFixed(3)}`);
+      for (let b = 0; b < asset.rig.length; b++) {
+        const o = 16 * b, w = before[i].m; let t = 0; for (const c of [0, 1, 2, 4, 5, 6, 8, 9, 10]) t += m[o + c] * w[o + c];
+        const turn = Math.acos(Math.min(1, (t - 1) / 2)) * 180 / Math.PI;
+        assert.ok(turn < 14, `${asset.rig[b]} of person ${i} turns ${turn.toFixed(0)} degrees at once at ${T.toFixed(3)}`);
       }
     });
     before = now;
@@ -77,7 +93,7 @@ test('no ball passes through the body of whoever holds it', () => {
   }
 });
 
-test('feet on the floor stay where they are, and never go below it', () => {
+test('feet on the floor stay where they are, and no shoe goes through it', () => {
   let before = null;
   for (let T = 0; T < SPAN; T += STEP) {
     const poses = posesAt(T), now = poses.map((p, i) => solve(asset, CAST[i].body, p));
@@ -89,6 +105,12 @@ test('feet on the floor stay where they are, and never go below it', () => {
     }));
     before = { poses, now };
   }
+  const { n, pos, bone, wt } = asset.parts.shoes;
+  for (let T = 0; T < SPAN; T += 1 / 20) bodies(T).forEach(({ m }, i) => {
+    const P = pos[CAST[i].body]; let low = 9;
+    for (let v = 0; v < n; v++) { let y = 0; for (let k = 0; k < 4; k++) { const o = 16 * bone[4 * v + k]; y += wt[4 * v + k] / 255 * (m[o + 1] * P[3 * v] + m[o + 5] * P[3 * v + 1] + m[o + 9] * P[3 * v + 2] + m[o + 13]); } low = Math.min(low, y); }
+    assert.ok(low > -0.06, `person ${i}'s shoe is ${(-low).toFixed(2)} ft under the floor at ${T.toFixed(2)}`);
+  });
 });
 
 test('the crowd sits: men and women with the same triangles, dressed by zone', () => {
@@ -106,4 +128,10 @@ test('bend keeps both segments and stops short of what is out of reach', () => {
   const [knee, end] = bend([0, 3, 0], [0, 0.5, 0.5], 1.6, 1.6, [0, 0, 1]);
   assert.ok(Math.abs(dist([0, 3, 0], knee) - 1.6) < 1e-9 && Math.abs(dist(knee, end) - 1.6) < 1e-9 && knee[2] > 0.25);
   assert.ok(dist([0, 3, 0], bend([0, 3, 0], [0, -9, 0], 1.6, 1.6, [0, 0, 1])[1]) < 3.2);
+});
+
+test('a file that never comes is given up', async () => {
+  const srv = createServer(() => {}).listen(0, '127.0.0.1'); await new Promise(r => srv.once('listening', r));
+  await assert.rejects(loadPeople(`http://127.0.0.1:${srv.address().port}/people.bin`, 60), /no answer in 60 ms/);
+  srv.closeAllConnections(); srv.close();
 });

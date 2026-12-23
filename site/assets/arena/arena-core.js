@@ -464,7 +464,7 @@ const R3A = (() => {
   }
   // What a figure wears, from its seed. p, n: position and normal in the seat; near: 1 up close, where faces are drawn.
   const CROWD_LOOK = `
-    uniform vec3 uSeat; uniform vec3 uHaze; uniform float uGain; uniform vec3 uEyes[2]; uniform vec2 uCut;
+    uniform vec3 uSeat; uniform vec3 uHaze; uniform float uGain; uniform vec3 uEyes[2]; uniform vec2 uCut; uniform vec3 uShoulder[2]; uniform vec3 uElbow[2];
     vec3 look(vec3 p, vec3 n, vec4 body, float part, float seed, float who, vec3 shirt, float near) {
       float h2 = fract(seed * 57.31 + .13), h3 = fract(seed * 113.17 + .71), h4 = fract(seed * 7.77 + .37), h5 = fract(seed * 311.7 + .29), h6 = fract(seed * 431.3 + .57);
       vec3 skin = mix(vec3(.105, .055, .034), vec3(.60, .39, .28), pow(h5, .75));
@@ -472,7 +472,7 @@ const R3A = (() => {
       hair = mix(hair, vec3(.42), step(.93, h4));
       vec3 pants = h2 < .5 ? vec3(.022, .028, .05) : h2 < .82 ? vec3(.012) : vec3(.16, .13, .09);
       #ifdef STATIC_POSE
-        pants = vec3(.014, .015, .02);
+        pants = h2 < .6 ? vec3(.03, .034, .045) : vec3(.075, .07, .06);
       #endif
       vec3 base; float arm = body.x, rest = body.w;
       if (part < .5) base = uSeat;
@@ -480,28 +480,35 @@ const R3A = (() => {
       else if (body.y > .3) {
         bool man = who < .5, cap = man && h5 > .74;
         vec3 e = who < .5 ? uEyes[0] : uEyes[1]; vec2 d = vec2(abs(p.x) - abs(e.x), p.y - e.y); float front = smoothstep(e.z - .3, e.z - .1, p.z);
-        float line = man && h3 > .9 ? .3 : 0.;                // bald for a few
+        float line = man ? (h3 > .9 ? .3 : 0.) : mix(-.04, .05, front);                // bald for a few
         base = skin;
-        base *= 1. - .75 * near * front * smoothstep(1., .6, length(d / vec2(.05, .026)));                               // eyes
-        base = mix(base, hair, .7 * near * front * smoothstep(1., .5, length((d - vec2(.0, .085)) / vec2(.075, .02))));  // brows
-        base = mix(base, skin * vec3(.62, .4, .38), .8 * near * front * smoothstep(1., .5, length(vec2(p.x, p.y - e.y + .27) / vec2(.085, .024))));   // mouth
+        base *= 1. - .88 * near * front * smoothstep(1., .6, length(d / vec2(.058, .032)));                               // eyes
+        base = mix(base, hair, .8 * near * front * smoothstep(1., .5, length((d - vec2(.0, .09)) / vec2(.08, .024))));  // brows
+        base = mix(base, skin * vec3(.45, .26, .25), .85 * near * front * smoothstep(1., .5, length(vec2(p.x, p.y - e.y + .24) / vec2(.085, .026))));   // mouth
         if (man && h4 < .35) base = mix(base, hair, .55 * front * smoothstep(e.y - .16, e.y - .24, p.y));               // beard
         if (body.z > line) base = cap ? shirt * .9 : hair;
         else if (cap && p.y > e.y + .13 && body.z > -.5) base = shirt * .8;                                             // its brim
       }
-      else if (arm > .04) base = arm > (h4 < .42 ? .55 : 1.93) ? skin : shirt * (h6 < .2 ? 1.9 : 1.);                    // short or long sleeves; some in another tone
-      else if (rest < uCut.x) base = rest < uCut.y ? (h3 < .5 ? vec3(.34) : vec3(.02)) : pants;
+      else if (arm > .04) {
+        vec3 a = who < .5 ? uShoulder[0] : uShoulder[1], up = (who < .5 ? uElbow[0] : uElbow[1]) - a;                    // the hem of a short sleeve is square to the upper arm
+        bool bare = h4 < .42 ? arm > 1.05 || dot(vec3(abs(p.x), p.yz) - a, up) > .68 * dot(up, up) : arm > 1.93;
+        base = bare ? skin : shirt * (h6 < .2 ? 1.9 : 1.);
+      }                    // short or long sleeves; some in another tone
+      else if (rest < uCut.x) base = rest > uCut.y ? pants : rest < .09 ? vec3(.4) : h3 < .3 ? vec3(.3) : h3 < .7 ? vec3(.025) : shirt * .6;
       else {
         base = shirt;
         if (h6 > .86) base *= fract(rest * 3.1) < .5 ? .45 : 1.;                                                         // stripes
-        else if (h6 > .7 && p.z > 0.) base = mix(base, vec3(.42), smoothstep(.11, .09, abs(p.x)));                     // an open jacket
-        else if (h6 > .5 && p.z > 0.) { float d = length(vec2(p.x, rest - uCut.x - .92)); base = mix(base, base.r + base.g + base.b > .8 ? vec3(.05) : vec3(.42), .75 * smoothstep(.02, .0, abs(d - .13) - .035)); }   // a round print
+        else if (h6 > .74 && p.z > 0.) base = mix(base, h2 < .4 ? vec3(.42) : h2 < .7 ? vec3(.03) : shirt.gbr * .5 + .05, smoothstep(.11, .09, abs(p.x)));                     // an open jacket
+        else if (h6 > .5 && p.z > 0.) {   // a print: a ring, a number, a band or a small badge
+          vec2 q = vec2(p.x, rest - uCut.x - .92); float w = fract(h6 * 37.), on = w < .2 ? step(abs(length(q) - .12), .035) : w < .5 ? step(abs(abs(q.x) - .09), .04) * step(abs(q.y), .15) : w < .7 ? step(abs(q.y), .09) : step(length(q - vec2(.16, .12)), .05);
+          base = mix(base, base.r + base.g + base.b > .8 ? vec3(.05) : vec3(.42), .75 * on);
+        }
       }
       return base;
     }`;
   const CROWD_VS = `
     attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVar; attribute float part; attribute vec4 body; attribute vec3 posB; attribute vec3 nrmB;
-    uniform float uTime; uniform float uExcite; uniform vec2 uBall; uniform vec3 uShoulder[2]; uniform vec3 uElbow[2]; uniform vec3 uNeck[2];
+    uniform float uTime; uniform float uExcite; uniform vec2 uBall; uniform vec3 uNeck[2];
     #ifdef COARSE
       varying vec3 vCol; float vLight; float vHaze;
     #else
@@ -511,7 +518,7 @@ const R3A = (() => {
     vec3 rotY(vec3 p, vec3 piv, float a) { float c = cos(a), s = sin(a); vec3 q = p - piv; return piv + vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c); }
     void main() {
       float seed = aCol.a, h2 = fract(seed * 57.31 + .13), h3 = fract(seed * 113.17 + .71), h4 = fract(seed * 7.77 + .37), who = step(.54, fract(seed * 19.37 + .41));
-      vec3 p = mix(position, posB, who), nr = mix(normal, nrmB, who); float pt = part;
+      vec3 p = mix(position, posB, who), nr = normalize(mix(normal, nrmB, who)); float pt = part;
       float bodyOn = step(.5, pt), cy = cos(aPos.w), sy = sin(aPos.w);
       #ifndef STATIC_POSE
         float ex = uExcite * aVar.x;
@@ -523,14 +530,15 @@ const R3A = (() => {
           if (body.x > 0.) {
             vec3 S = mix(uShoulder[0], uShoulder[1], who) * vec3(sd, 1., 1.), E = mix(uElbow[0], uElbow[1], who) * vec3(sd, 1., 1.);
             float up = step(.8, h3) * (1. - stand) * (1. - clap);       // some rest their chin or hold a drink with one arm
-            p = rotY(p, E, -sd * (.55 * clap + .35 * up) * fore);
-            p = rotX(p, E, (-1.5 * up * step(0., sd) - .75 * clap - .5 * armUp) * fore);
-            p = rotX(p, S, -(.25 * clap + .22 * up * step(0., sd) + armUp * (2.3 + .28 * sin(uTime * (7. + 3. * h3) + seed * 40.))) * arm);
+            float in_ = -sd * (.55 * clap + .35 * up + .5 * (h2 - .45) * (1. - stand)) * fore, bend_ = (-1.5 * up * step(0., sd) - .75 * clap - .5 * armUp - .3 * fract(h4 * 5. + sd * .25) * (1. - stand)) * fore;
+            float lift = -(.25 * clap + .22 * up * step(0., sd) + armUp * (2.3 + .28 * sin(uTime * (7. + 3. * h3) + seed * 40.))) * arm; vec3 O = vec3(0.);
+            p = rotX(rotX(rotY(p, E, in_), E, bend_), S, lift); nr = rotX(rotX(rotY(nr, O, in_), O, bend_), O, lift);
           }
           float lean = (1. - stand) * (h3 < .28 ? .26 : .05 - .14 * h4) + .025 * sin(uTime * (.55 + h2) + seed * 17.);
           p = rotX(p, vec3(0., 1.6, -.1), lean);
           p.x += .04 * sin(uTime * (.45 + h4) + seed * 29.) * (p.y - 1.4);
           if (body.y > 0.) {
+            float cap = step(who, .5) * step(.74, fract(seed * 311.7 + .29)); p.z += cap * .2 * smoothstep(.0, .02, body.z) * smoothstep(.09, .02, body.z) * smoothstep(uEyes[0].z - .3, uEyes[0].z - .15, p.z);
             vec2 b = uBall - aPos.xz; float lx = cy * b.x - sy * b.y, lz = sy * b.x + cy * b.y;
             p = rotY(p, mix(uNeck[0], uNeck[1], who), body.y * (clamp(atan(lx, max(lz, .01)), -.8, .8) * (.55 + .4 * h4) + .12 * sin(uTime * .31 + seed * 23.)));
           }
@@ -551,7 +559,7 @@ const R3A = (() => {
       vec2 dc = max(abs(aPos.xz) - vec2(47., 25.), 0.);
       float spill = .15 + .9 * exp(-length(dc) / 22.);
       vec3 L = normalize(vec3(-aPos.x * .75, 40., -aPos.z * .75));
-      float crease = mix(.42, 1., smoothstep(.9, 3.1, position.y));   // the body shades itself and the row in front of it shades the legs
+      float crease = mix(.42, 1., smoothstep(.9, 3.1, p.y));   // the body shades itself and the row in front of it shades the legs
       vLight = spill * crease * (.24 + .3 * max(n.y, 0.) + .95 * max(dot(n, L), 0.));
       vHaze = clamp((wp.y - 14.) / 110., 0., .42);
       vec3 seatP = mix(position, posB, who);
@@ -893,8 +901,8 @@ const R3A = (() => {
       for (const s of seats[key]) { if (!groups.has(s.group)) groups.set(s.group, []); groups.get(s.group).push(s); }
       for (const list of groups.values()) grp.add(crowdMesh(key === "lower" ? levels : levels.slice(-2), list));
     }
-    if (SHOW) phones(grp, seats.upper);
-    for (let gk = 0; gk < 4; gk++) grp.add(crowdMesh([[hi, near, 110], ...levels.slice(-2)], seats.court.filter(q => q.group === gk)));
+    if (SHOW && crowdOpt) phones(grp, seats.upper);
+    for (let gk = 0; gk < 4; gk++) grp.add(crowdMesh([[hi, near, 110], [mid, near, lightCrowd ? 62 : 0], [lo, far, 0]], seats.court.filter(q => q.group === gk)));
     for (const sgn of [-1, 1]) grp.add(crowdMesh([[ph, still, 80], [phLo, stillFar, 0]], seats.photo.filter(q => q.x * sgn > 0)));
     grp.traverse(o => { if (o.isMesh || o.isPoints) o.layers.set(MAIN_ONLY); });
     for (const f of ledFaces) grp.add(f);                    // layer 0: seen by the floor mirror too
@@ -1025,7 +1033,7 @@ const R3A = (() => {
     bannerKeep = opts.bannerKeep || null;   // HU edit: (side "far"|"near"|"left"|"right", k) -> hang that made-up banner? (default all 24)
     SHOW = !!opts.show;   // the lit house: suites, light beams, phones in the upper deck, bloom, a glossier floor
     crowdOpt = opts.crowd || null;   // the people in the seats (people.js, crowdFigures); null leaves the seats empty
-    lightCrowd = !!opts.lightCrowd;   // simpler figures from the sixth row up (phones)
+    lightCrowd = !!opts.lightCrowd;   // the finest figures only courtside (phones)
     glCanvas = document.createElement("canvas"); glCanvas.width = opts.w; glCanvas.height = opts.h;
     renderer = new T3.WebGLRenderer({ canvas: glCanvas, antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(1); renderer.setSize(opts.w, opts.h, false);
@@ -1206,8 +1214,8 @@ const R3A = (() => {
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const m of crowdMeshes) {
-      const box = m.geometry.boundingBox; if (!(m.visible = frustum.intersectsBox(box))) continue;
-      const px = pixelsPerFoot(box.clampPoint(camera.position, nearest)) * 4, s = m.userData.steps.find(q => px >= q.px); m.geometry = s.g; m.material = s.mat;   // seated people are 4 ft tall
+      const box = m.geometry.boundingBox, steps = m.userData.steps; if (!(m.visible = steps[0].mat.visible && frustum.intersectsBox(box))) continue;   // a page that hides the first material hides the section
+      const px = pixelsPerFoot(box.clampPoint(camera.position, nearest)) * 4, s = steps.find(q => px >= q.px); m.geometry = s.g; m.material = s.mat;   // seated people are 4 ft tall
     }
     rt.resolveDepthBuffer = dof;
     renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);

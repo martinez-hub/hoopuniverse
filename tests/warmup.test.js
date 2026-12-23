@@ -38,11 +38,12 @@ test('a shot reaches the ring, a make falls through it and a miss bounces off', 
   assert.equal([0, 1, 2, 3, 4].filter(n => rimsOut(0, n)).length, 1);
 });
 
-test('hoopAt reports the last make and rim-out, and the ball in the air', () => {
-  for (let T = 0; T < SPAN; T += 0.25) {
+test('hoopAt reports the last make and rim-out, and a point to watch that never jumps', () => {
+  let before = hoopAt(0).watch;
+  for (let T = 0; T < SPAN; T += STEP) {
     const h = hoopAt(T);
     assert.ok(h.swish >= 0 && h.swish < 2 * PERIOD && h.rim >= 0);
-    assert.ok(h.air === null || h.air.length === 3);
+    assert.ok(dist(h.watch, before) < 2, `${dist(h.watch, before)} ft at ${T}`); before = h.watch;
   }
 });
 

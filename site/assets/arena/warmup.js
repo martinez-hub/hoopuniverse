@@ -111,29 +111,34 @@ const blend = (a, b, t, bulge) => (t <= 0 ? a : t >= 1 ? b : { mix: [a, b, t, bu
 const other = h => (h.mix ? { mix: [other(h.mix[0]), other(h.mix[1]), h.mix[2], h.mix[3] && [-h.mix[3][0], h.mix[3][1], h.mix[3][2]]] } : Object.fromEntries(Object.entries(h).map(([q, v]) => [q, Array.isArray(v) && q !== 'hold' ? [-v[0], v[1], v[2]] : v])));   // the same for the left hand, on the same ball
 const tall = (h, k) => ({ ...h, at: h.at.map(v => v * k) });
 const HANG = free([0.80, 3.0, 0.2], [-1, 0, -0.15], [-0.05, -1, 0.12], 0.45, [0.5, -0.3, -1]), READY = free([0.4, 4.05, 0.95], [-0.55, 0.1, 0.8], [0.1, 0.85, 0.5], 0.25, [0.7, -0.9, -0.2]), GUIDE = free([0.86, 3.3, 0.72], [-0.7, -0.6, 0.2], [-0.15, -0.1, 1], 0.35, [0.8, -0.6, -0.6]);
+const lets = (y, low) => (y + low + Math.hypot(y - low, 0.3)) / 2;   // a dribbling hand rides the ball down to `low`, lets it go and meets it there again
+const HIP = free([0.70, 3.42, -0.02], [-0.95, 0.05, 0.1], [-0.12, -0.35, 0.95], 0.4, [1, -0.1, -0.75]);
 const sides = (hold, up) => onBall(hold, [0.86, -0.12, -0.48], [-0.1, up, 0.8], 0.42, [0.8, -0.85, -0.3]);
 // A foot [right, height, forward, pitch, turned out] whose heel is up by `pitch` while its ball stays where it was, or `up` feet above that.
-const planted = (r, f, pitch, k, out, up = 0) => { const c = Math.cos(pitch), s = Math.sin(pitch); return pitch > 0 || up > 0 ? [r, up + k * (0.34 * (c - 1) + 0.5 * s), f + k * (0.34 * s + 0.5 * (1 - c)), pitch, out, up > 0 ? 0.4 : 1] : [r, 0, f, 0, out]; };
+const planted = (r, f, pitch, k, out, up = 0) => { const c = Math.cos(pitch), s = Math.sin(pitch); return pitch > 0 || up > 0 ? [r, up + k * (0.34 * (c - 1) + 0.5 * s), f + k * (0.34 * s + 0.5 * (1 - c)), pitch, out, 1 - 0.6 * clamp(up / 0.25)] : [r, 0, f, 0, out]; };
 
 function shooterPose(i, T) {
   const s = SHOOTERS[i], k = s.k, t = mod(T - s.lag, PERIOD), j = jump(t), ball = ballAt(i, T)[0];
   const low = 0.115 * ease(0.05, 0.4, t) * (1 - ease(1.45, 1.74, t)) + 0.05 * ease(1.3, 1.5, t) * (1 - ease(1.55, 1.74, t)) + 0.10 * ease(2.2, 2.32, t) * (1 - ease(2.4, 2.95, t)) + 0.035 * ease(5.0, 6.0, t) + 0.035 * (1 - ease(0, 0.3, t));
-  const breath = 0.012 * Math.sin(T * 1.9 + i), h = t < RELEASE ? handled(t, k) : null;
-  let right, left;
-  if (h) {
-    const b = [h[0], h[1] + j, h[2]], caught = sides(b, 0.35), dribble = onBall([b[0], Math.max(b[1], 2.35 * k), b[2]], [0.12, 0.97, -0.2], [-0.1, -0.1, 1], 0.3, [0.7, -0.4, -1]);
+  const breath = 0.012 * Math.sin(T * 1.9 + i);
+  const onIt = u => {                       // both hands u seconds after the catch, while the ball is in them
+    const h = handled(u, k), b = [h[0], h[1] + j, h[2]], caught = sides(b, 0.35), dribble = onBall([b[0], lets(b[1], 2.35 * k), b[2]], [0.12, 0.97, -0.2], [-0.1, -0.1, 1], 0.3, [0.7, -0.4, -1]);
     const set = onBall(b, [0.1, -0.5, -0.86], [0, 0.86, -0.45], 0.3, [0.35, -1, 0.35]), lead = onBall(b, [-0.96, 0.02, -0.28], [0.1, 0.9, 0.3], 0.3, [-0.6, -0.9, 0.1]);
-    const down = ease(0.04, 0.22, t) * (1 - ease(1.30, 1.48, t)), shoot = ease(1.60, 1.83, t);
-    right = blend(blend(caught, dribble, down), set, shoot); left = blend(blend(other(caught), tall(other(GUIDE), k), down), lead, shoot);
-  } else {
+    const down = ease(0.04, 0.22, u) * (1 - ease(1.30, 1.48, u)), shoot = ease(1.60, 1.83, u);
+    return [blend(blend(caught, dribble, down), set, shoot), blend(blend(other(caught), tall(other(GUIDE), k), down), lead, shoot)];
+  };
+  let [right, left] = onIt(Math.min(t, RELEASE));
+  if (t > RELEASE) {
     const drop = ease(2.35, 3.0, t), get = ease(5.0, 5.9, t);
     const through = free([0.2, 7.02 * k + j, 1.12], [0, -0.8, -0.6], [0, -0.6, 0.8], 0.25, [0.35, -1, 0.35]), guide = free([-0.34, 6.8 * k + j, 0.8], [0.9, -0.1, 0.3], [0.1, 0.95, 0.25], 0.2, [-0.6, -0.9, 0.1]);
     const hang = tall(HANG, k), ready = tall(READY, k); hang.at[1] += breath;
-    right = blend(blend(through, hang, drop, [0.25, 0, 1.0]), ready, get); left = blend(blend(guide, other(hang), drop, [-0.25, 0, 1.0]), other(ready), get);
+    const loose = ease(RELEASE - 0.02, RELEASE + 0.26, t), take = ease(5.95, PERIOD, t), next = take > 0 ? onIt(0) : [];
+    right = blend(blend(blend(blend(right, through, loose), hang, drop, [0.25, 0, 1.0]), ready, get), next[0], take);
+    left = blend(blend(blend(blend(left, guide, loose), other(hang), drop, [-0.25, 0, 1.0]), other(ready), get), next[1], take);
   }
   const heel = 0.55 * ease(1.54, 1.72, t) * (1 - ease(2.24, 2.42, t)), foot = (r, f) => planted(r, f, heel, k, 0.12, j);
   return { x: s.x, z: s.z, yaw: s.yaw, hip: 1 - low - 0.006, up: j + 0.3 * k * Math.sin(heel), lean: 0.05 + 1.7 * low - 0.05 * clamp(j), bow: 0.05 + breath, twist: 0.22 * ease(0.1, 0.5, t) * (1 - ease(2.3, 3, t)), hands: [right, left],
-    feet: [foot(0.44, 0.17), foot(-0.44, -0.12)], look: t < 2.2 ? RIM : ball };
+    feet: [foot(0.44, 0.17), foot(-0.44, -0.12)], look: { from: ball, to: RIM, t: t < 1 ? ease(0, 0.5, t) : 1 - ease(2.0, 2.6, t) } };
 }
 
 function rebounderPose(n, T) {
@@ -141,15 +146,16 @@ function rebounderPose(n, T) {
   // the shot this rebounder is busy with: from just before the ball reaches the rim until the pass has gone and he is set again
   const lead = AT_RIM - 0.05, busy = s => mod(T - s.lag - lead, PERIOD) + lead;
   const i = SHOOTERS.reduce((best, s, j) => (s.by === n && (best < 0 || busy(s) < busy(SHOOTERS[best])) ? j : best), -1), s = SHOOTERS[i], t = busy(s);
+  const before = SHOOTERS.findIndex((q, j) => q.by === n && j !== i);   // whose ball he passed last
   const [ball] = ballAt(i, T), high = rimsOut(i, Math.floor((T - s.lag - lead) / PERIOD));
   const goes = turned(t), yaw = rebounderYaw(r, s, t), has = ease(REBOUND, REBOUND + 0.3, t) * (1 - ease(PASS, PASS + 0.4, t));
   const wait = tall(free([0.55, 4.1, 0.75], [-0.4, 0.2, 0.85], [0.15, 0.8, 0.55], 0.25, [0.9, -0.8, -0.3]), k), c = Math.cos(yaw), q = Math.sin(yaw), dx = ball[0] - r.x, dz = ball[2] - r.z;
   const here = t >= REBOUND && t < PASS ? [-c * dx + q * dz, ball[1], q * dx + c * dz] : [0, high ? 6.3 : 3.6, 1.4], hop = high ? 0.55 * Math.max(0, Math.sin(Math.PI * clamp((t - REBOUND + 0.3) / 0.55))) : 0;
-  const grip = sides(here, high ? 0.9 : 0.35), gone = tall(free([0.3, 4.3, 1.85], [0.45, -0.75, 0.45], [-0.1, 0.1, 1], 0.1, [0.9, -0.6, -0.2]), k);
+  const grip = sides(here, high ? 0.9 - 0.55 * ease(REBOUND + 0.1, REBOUND + 0.9, t) : 0.35), gone = tall(free([0.3, 4.3, 1.85], [0.45, -0.75, 0.45], [-0.1, 0.1, 1], 0.1, [0.9, -0.6, -0.2]), k);
   const at = t < REBOUND ? blend(wait, grip, ease(lead + 0.1, REBOUND - 0.06, t)) : t < PASS ? grip : blend(blend(sides([0, 4.35 * k, 1.15], 0.35), gone, ease(PASS, PASS + 0.13, t)), wait, ease(PASS + 0.2, PASS + 0.75, t));
   const step = goes > 0.01 && goes < 0.99 ? 0.2 * Math.sin(2 * Math.PI * goes) ** 2 : 0, dip = high ? 0 : 0.05 * ease(REBOUND - 0.35, REBOUND, t) * (1 - ease(REBOUND, REBOUND + 0.5, t)), low = 0.09 - 0.05 * has + dip;
   const heel = high ? 0.5 * ease(REBOUND - 0.42, REBOUND - 0.3, t) * (1 - ease(REBOUND + 0.25, REBOUND + 0.4, t)) : 0, foot = (x, up) => planted(x, 0.05, heel + 1.4 * up, k, 0.2, hop + up);
-  return { x: r.x, z: r.z, yaw, hip: 1 - low, up: hop + 0.25 * k * Math.sin(heel), lean: 0.12 + 1.3 * low, bow: 0.06 + 0.01 * Math.sin(T * 1.7 + n), hands: [at, other(at)], feet: [foot(0.56, step), foot(-0.56, 0)], look: ball };
+  return { x: r.x, z: r.z, yaw, hip: 1 - low, up: hop + 0.25 * k * Math.sin(heel), lean: 0.12 + 1.3 * low, bow: 0.06 + 0.01 * Math.sin(T * 1.7 + n), hands: [at, other(at)], feet: [foot(0.56, step), foot(-0.56, 0)], look: { from: ballAt(before, T)[0], to: ball, t: ease(lead, lead + 0.6, t) } };
 }
 
 // The joggers' lap: a rounded rectangle just inside the half-court lines, passing behind the hoop.
@@ -168,7 +174,7 @@ export function lapAt(s) {   // point and heading after s feet
   return { x: x0 + r, z, yaw: Math.PI / 2 };
 }
 const DRIBBLE = 0.52;
-function jogBall(T) { const u = mod(T / DRIBBLE, 1); return [0.95, BALL_R + (2.95 - BALL_R) * (2 * u - 1) ** 2, 1.2]; }
+function jogBall(T) { const u = mod(T / DRIBBLE, 1); return [1.06, BALL_R + (2.95 - BALL_R) * (2 * u - 1) ** 2, 1.0]; }
 const STRIDE = 5.0, STANCE = 0.38;          // feet covered by two steps; the share of them a foot is on the floor
 function joggerPose(n, T) {
   const k = tallOf(6 + n), start = n * LAP_LEN * 0.46, at = lapAt(T * JOG + start), cycle = T * JOG / STRIDE + n * 0.3, c = Math.cos(at.yaw), q = Math.sin(at.yaw);
@@ -178,33 +184,37 @@ function joggerPose(n, T) {
     const p = cycle + half, i = Math.floor(p), u = p - i, on = spot(r, half, i);
     if (u < STANCE) return planted(...on, 0.75 * ease(0.45, 1, u / STANCE), k, 0.05);
     const v = (u - STANCE) / (1 - STANCE), next = spot(r, half, i + 1), a = planted(...on, 0.75, k, 0.05), e = ease(0, 1, v);
-    return [a[0] + (next[0] - a[0]) * e, a[1] * (1 - v) + 0.9 * k * Math.sin(Math.PI * v ** 0.85), a[2] + (next[1] - a[2]) * e, 0.75 + 0.55 * Math.sin(Math.PI * Math.min(1, v * 1.6)) - 0.75 * ease(0.3, 1, v), 0.05, 0.25];
+    return [a[0] + (next[0] - a[0]) * e, a[1] * (1 - v) + 0.9 * k * Math.sin(Math.PI * v ** 0.85), a[2] + (next[1] - a[2]) * e, 0.75 + 0.55 * Math.sin(Math.PI * Math.min(1, v * 1.6)) - 0.75 * ease(0.3, 1, v), 0.05, 1 - 0.75 * ease(0, 0.35, v)];
   };
   const w = 2 * Math.PI * cycle, sw = Math.sin(w + 0.35), ball = n === 0 ? jogBall(T) : null, look = toWorld(at, [0, 5.2, 14]);
   // elbows near a right angle, hands from the hip to the chest, against the legs
   const arm = v => { const u = (v + 1) / 2, q = mix([0.82, 3.42, -0.32], [0.46, 4.28, 0.98], u); q[1] -= 0.22 * Math.sin(Math.PI * u); return tall(free(q, [-1, -0.1, 0.05], mix([-0.1, -0.5, 0.7], [-0.25, 0.75, 0.6], u), 1.0, [0.55, -0.5, -1]), k); };
-  const right = ball ? onBall([ball[0], Math.max(ball[1], 2.6), ball[2]], [0.12, 0.96, -0.25], [-0.05, -0.1, 1], 0.3, [0.8, -0.3, -1]) : arm(-sw);
+  const right = ball ? onBall([ball[0], lets(ball[1], 2.5), ball[2]], [0.12, 0.96, -0.25], [-0.05, -0.1, 1], 0.3, [0.8, -0.3, -1]) : arm(-sw);
   return { ...at, hip: 0.945 + 0.02 * Math.cos(2 * w - 0.5), lean: 0.12, bow: 0.02, twist: (ball ? 0.16 : 0.3) * sw, tilt: 0.05 * Math.sin(w), hands: [right, other(arm(sw))], feet: [foot(0.2, 0), foot(-0.2, 0.5)], look };
 }
-function coachPose(T) {   // arms folded, watching the shots
-  const near = SHOOTERS.map((s, i) => ballAt(i, T)).find(b => b[1] === 'shot'), sway = Math.sin(T * 0.6);
-  return { x: 12.5, z: -1.5, yaw: Math.PI / 2 + 0.1, hip: 0.992, shift: 0.05 * sway, tilt: 0.02 * sway, lean: 0.0, bow: 0.05 + 0.012 * Math.sin(T * 1.6), look: near ? near[0] : RIM, feet: [[0.42, 0, 0.12, 0, 0.3], [-0.42, 0, -0.05, 0, 0.3]],
-    hands: [free([-0.32, 3.86, 0.86], [0.2, 0.1, -1], [-0.8, 0.45, -0.1], 0.5, [1, -0.5, 0.1]), free([0.36, 3.74, 0.72], [-0.2, 0.25, -1], [0.9, 0.1, -0.15], 0.9, [-1, -0.5, 0.1])] };
+function coachPose(T) {   // hands on hips, watching the shots
+  const sway = Math.sin(T * 0.6);
+  return { x: 12.5, z: -1.5, yaw: Math.PI / 2 + 0.1, hip: 0.992, shift: 0.05 * sway, tilt: 0.02 * sway, lean: 0.0, bow: 0.05 + 0.012 * Math.sin(T * 1.6), look: watched(T), feet: [[0.42, 0, 0.12, 0, 0.3], [-0.42, 0, -0.05, 0, 0.3]],
+    hands: [HIP, other(HIP)] };
+}
+
+function watched(T) {
+  let at = RIM; SHOOTERS.forEach((s, i) => { const t = mod(T - s.lag, PERIOD); if (t > RELEASE && t < AT_RIM) at = mix(RIM, ballAt(i, T)[0], ease(RELEASE, RELEASE + 0.4, t) * (1 - ease(AT_RIM - 0.2, AT_RIM, t))); });
+  return at;
 }
 
 export function posesAt(T) {
   return [...SHOOTERS.map((s, i) => shooterPose(i, T)), ...REBOUNDERS.map((r, k) => rebounderPose(k, T)), joggerPose(0, T), joggerPose(1, T), coachPose(T)];
 }
 export function ballsAt(T) { return [...SHOOTERS.map((s, i) => ballAt(i, T)[0]), toWorld(lapAt(T * JOG), jogBall(T))]; }
-// For arena-core's nets and crowd: seconds since the last make and the last rim-out at the right hoop, and the ball in the air.
+// For arena-core's nets and crowd: seconds since the last make and the last rim-out at the right hoop, and the point everybody watches.
 export function hoopAt(T) {
-  let swish = null, rim = null, air = null;
+  let swish = null, rim = null;
   SHOOTERS.forEach((s, i) => {
-    const [p, phase] = ballAt(i, T), c = T - s.lag - AT_RIM, n = Math.floor(c / PERIOD), age = c - n * PERIOD;
+    const c = T - s.lag - AT_RIM, n = Math.floor(c / PERIOD), age = c - n * PERIOD;
     if (rimsOut(i, n)) { if (rim == null || age < rim) rim = age; } else if (swish == null || age < swish) swish = age;
-    if (phase === 'shot') air = p;
   });
-  return { swish, rim, air };
+  return { swish, rim, watch: watched(T) };
 }
 
 // ------------------------------------------------------------------ meshes

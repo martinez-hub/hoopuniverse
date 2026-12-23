@@ -17,10 +17,10 @@ FT = 3.28084
 BOTH = lambda t, w: {f"l-{t}": w, f"r-{t}": w}
 ARMS = {"measure-upperarm-length-incr": .45, "measure-lowerarm-length-incr": .45, **BOTH("hand-scale-incr", .35)}
 BODIES = [
-    ("guard", 6.35, dict(gender=1., age=.5, muscle=.82, weight=.46, height=.62, proportions=.8), {**ARMS, "torso-vshape-incr": .35, "head-oval": .35, "chin-prominent-incr": .25, "neck-scale-horiz-incr": .3}),
-    ("big", 6.8, dict(gender=1., age=.52, muscle=.95, weight=.6, height=.7, proportions=.8), {**ARMS, "torso-vshape-incr": .3, "head-rectangular": .2, "chin-width-incr": .5, "neck-scale-horiz-incr": .6}),
-    ("woman", 6.05, dict(gender=0., age=.5, muscle=.8, weight=.47, height=.62, proportions=.8, cupsize=.3, firmness=.8), {**ARMS, "head-oval": .4}),
-    ("coach", 6.0, dict(gender=1., age=.72, muscle=.55, weight=.62, height=.55, proportions=.6), {"head-round": .3, "chin-width-incr": .3}),
+    ("guard", 6.35, dict(gender=1., age=.5, muscle=.82, weight=.46, height=.62, proportions=.8), {**ARMS, "torso-vshape-incr": .35, "mouth-angles-up": .45, "mouth-lowerlip-volume-decr": .3, "head-oval": .35, "chin-prominent-incr": .25, "neck-scale-horiz-incr": .3}),
+    ("big", 6.8, dict(gender=1., age=.52, muscle=.95, weight=.6, height=.7, proportions=.8), {**ARMS, "torso-vshape-incr": .3, "mouth-angles-up": .45, "mouth-lowerlip-volume-decr": .3, "head-rectangular": .2, "chin-width-incr": .5, "neck-scale-horiz-incr": .6}),
+    ("woman", 6.05, dict(gender=0., age=.5, muscle=.8, weight=.47, height=.62, proportions=.8, cupsize=.3, firmness=.8), {**ARMS, "head-oval": .4, "mouth-angles-up": .45, "neck-scale-horiz-incr": .35}),
+    ("coach", 6.0, dict(gender=1., age=.72, muscle=.55, weight=.62, height=.55, proportions=.6), {"head-round": .3, "chin-width-incr": .3, "mouth-angles-up": .35}),
 ]
 # the people in the seats: one man, one woman, everyday builds
 FANS = [
@@ -526,8 +526,26 @@ def crowd(folder):
             top = np.where(d[:, 1] > 0, 1 - .45 * np.clip(d[:, 2], 0, 1), 1)
             d = d * half * np.stack([np.ones(len(top)), top, np.ones(len(top))], 1)
             shoe[b, on] = c + d[:, :1] * side + d[:, 1:2] * np.array([0, 1, 0]) + d[:, 2:] * f
+    # hands: the surface pushed out to a flat rounded box along the hand, so there are no thin fingers to break up at a distance
+    fist = M.V.copy()
+    for b in range(len(FANS)):
+        for s in SIDES:
+            on = (rest[:, 0] * (1 if s == "l" else -1) > 0) & (hand > .05)
+            a, q = J[b]["hand_" + s], np.mean([J[b][f + "_02_" + s] for f in ("index", "middle", "ring", "pinky")], 0)
+            wide = J[b]["index_01_" + s] - J[b]["pinky_01_" + s]
+            f, size = (q - a) / np.linalg.norm(q - a), np.linalg.norm(q - a)
+            wide = wide - f * (wide @ f)
+            wide /= np.linalg.norm(wide)
+            flat, c, half = np.cross(f, wide), a + f * size * .62, np.array([.155, .075, size * .78])
+            d = M.V[b, on] - c
+            d = np.stack([d @ wide, d @ flat, d @ f], 1) / half
+            d /= np.maximum((np.abs(d) ** 2.6).sum(1, keepdims=True) ** (1 / 2.6), 1e-6)
+            d *= half * np.stack([1 - .25 * np.clip(d[:, 2], 0, 1), 1 - .45 * np.clip(d[:, 2], 0, 1), np.ones(len(d))], 1)
+            fist[b, on] = c + d[:, :1] * wide + d[:, 1:2] * flat + d[:, 2:] * f
+    grip = smooth01(.45, .85, hand)[None, :, None]
     foot = (smooth01(.35, .75, toes) * smooth01(ankle + .12, ankle - .06, rest[:, 1]))[None, :, None]
     X = smoothed.V * (1 - foot) + shoe * foot
+    X = X * (1 - grip) + fist * grip
     N = normals(X, M.T)
     clothed = (1 - head) * (1 - smooth01(.2, .6, hand))
     loose = .045 + .035 * smooth01(hip + .9, hip + .2, rest[:, 1]) + .02 * smooth01(.1, .8, along)
@@ -535,14 +553,15 @@ def crowd(folder):
     top = rest[:, 1] - j["head"][1]
     X[0] += N[0] * (.055 * smooth01(0, .25, hair) * (1 + .5 * smooth01(.3, .7, top)))[:, None]
     # the second one's hair falls to the shoulders: the lower rim of the scalp is drawn down and back
-    is_hair = smooth01(-.02, .2, hair)
+    is_hair = smooth01(.0, .2, hair)
     back = smooth01(.12, -.05, rest[:, 2] - j["head"][2] - .02)
     fall = is_hair * back * smooth01(.42, .02, top)
     X[1] += N[1] * (.075 * is_hair)[:, None] + np.stack([.10 * np.sign(rest[:, 0]) * fall, -.62 * fall, -.03 * fall], 1)
     M = Mesh(X, M.W, M.T, normals(X, M.T), along=along, head=head, hair=hair, rest=rest[:, 1])
     out = {}
-    for name, target in (("crowd_hi", 620), ("crowd_mid", 230), ("crowd_lo", 72)):
-        keep = 1 + 5. * (M.x["head"] > .5) - .75 * (M.x["along"] > 2.1) if name == "crowd_hi" else 1 + 2.5 * (M.x["head"] > .5) - .8 * (M.x["along"] > 2.1)
+    for name, target in (("crowd_hi", 640), ("crowd_mid", 230), ("crowd_lo", 96)):
+        shin = M.x["rest"] < knee
+        keep = 1 + (9. if name == "crowd_hi" else 2.) * (M.x["head"] > .5) - .3 * (M.x["along"] > 2.1) + .5 * shin
         M = decimate(M, target, keep)
         if name != "crowd_hi":
             M.N = normals(M.V, M.T)
@@ -616,7 +635,7 @@ def bake(folder, out_path, debug=None):
         jb, k = J[b], BODIES[b][1] / BODIES[0][1]
         p, h, kn = M.V[b], jb["thigh_l"], jb["calf_l"]
         side = np.where(p[:, 0] >= 0, 1., -1.)
-        y = p[:, 1]
+        y, y0 = p[:, 1], M.V[0][:, 1].copy()
         crotch = h[1] - .33 * k
         res = np.zeros((len(p), 2))
         for sd in (1, -1):
@@ -631,7 +650,7 @@ def bake(folder, out_path, debug=None):
             want += .016 * smooth01(crotch, hem, y[m]) * (np.sin(5 * a + sd) + .7 * np.sin(8 * a + 2 + 3 * (y[m] - hem)))   # folds
             res[m] = np.c_[cx + np.sin(a) * want, cz + np.cos(a) * want]
         leg = smooth01(crotch + .42 * k, crotch - .1 * k, y)
-        off = M.N[b] * (.06 * k)
+        off = M.N[b] * ((.06 - .022 * smooth01(waist - .3, waist, y0))[:, None] * k)
         p[:, 0] = p[:, 0] + off[:, 0] * (1 - leg) + (res[:, 0] - p[:, 0]) * leg
         p[:, 2] = p[:, 2] + off[:, 2] * (1 - leg) + (res[:, 1] - p[:, 2]) * leg
         low = y < crotch
@@ -752,7 +771,7 @@ def bake(folder, out_path, debug=None):
     for si, s in enumerate(SIDES):
         P0 = []
         for b in range(B):
-            jb, k = J[b], BODIES[b][1] / BODIES[0][1] * (.93 if b == 2 else 1)
+            jb, k = J[b], BODIES[b][1] / BODIES[0][1] * (.88 if b == 2 else .94)
             a0, ball = jb["foot_" + s], jb["ball_" + s]
             d = np.array([ball[0] - a0[0], 0, ball[2] - a0[2]])
             d /= np.linalg.norm(d)
@@ -811,13 +830,13 @@ def bake(folder, out_path, debug=None):
         off += len(v)
     tree = bvh(np.concatenate(vs), np.concatenate(ts))
     plain = bvh(V[0, :body], tris(F[(F < body).all(1)]))
-    counts = dict(skin=3700, shirt=700, shorts=800, sleeves=1000, trousers=560, socks=9999, hair=330, eyes=90, shoes=9999)
+    counts = dict(skin=4100, shirt=700, shorts=800, sleeves=760, trousers=460, socks=9999, hair=330, eyes=90, shoes=9999)
     for k, M in pieces.items():
         if k == "skin":
             q = M.V[0]
             hw = sum(M.W[:, R[f"{b}_{s}"]] for s in SIDES for b in ("hand", "finA", "finB", "thumb"))
             face = (q[:, 1] > neck[1] + .1) & (q[:, 2] > neck[2] + .12)
-            keep = 1 + 9 * face + .8 * hw
+            keep = 1 + 9 * face + 2.2 * hw
         else:
             keep = None
         n0 = M.V.shape[1]
@@ -841,11 +860,11 @@ def bake(folder, out_path, debug=None):
     zones = np.bincount(zone, minlength=4) * 3
 
     # a second, coarser set of triangles on some of the same vertices, for people who are small on the screen
-    small = dict(skin=1150, shirt=230, shorts=260, sleeves=330, trousers=200, socks=90, hair=110, eyes=30, shoes=260)
+    small = dict(skin=1300, shirt=230, shorts=260, sleeves=330, trousers=200, socks=90, hair=110, eyes=30, shoes=260)
     for k, M in pieces.items():
         q = M.V[0]
         m = Mesh(M.V, M.W, M.T, M.N, id=np.arange(len(q)).astype(float), zone=np.zeros(len(q)))
-        m = decimate(m, small[k], 1 + 3. * ((q[:, 1] > neck[1] + .1) & (q[:, 2] > neck[2] + .12)) if k == "skin" else None)
+        m = decimate(m, small[k], 1 + 3. * ((q[:, 1] > neck[1] + .1) & (q[:, 2] > neck[2] + .12)) + 1.5 * hw if k == "skin" else None)
         t = m.x["id"].round().astype(int)[m.T]
         if k == "skin":
             c = q[t].mean(1)
@@ -855,7 +874,7 @@ def bake(folder, out_path, debug=None):
         M.T2 = t
         print("SMALL", k, len(m.V[0]), "verts", len(t), "tris")
 
-    lm = dict(waist=waist, hem=hem, sock=sock, hip=hip, knee=knee, sh=[float(c) for c in sh], neck=[float(c) for c in neck], eyes=[V[0, e].mean(0).tolist() for e in eyes], eyeR=float(np.ptp(V[0, eyes[0], 0]) / 2))
+    lm = dict(waist=waist, hem=hem, sock=sock, hip=hip, knee=knee, sh=[float(c) for c in sh], neck=[float(c) for c in neck], eyes=[V[0, e].mean(0).tolist() for e in eyes])
     lips = V[0, groups["lips"]]
     lm["lips"] = [lips.min(0).tolist(), lips.max(0).tolist()]
     seats = crowd(folder)

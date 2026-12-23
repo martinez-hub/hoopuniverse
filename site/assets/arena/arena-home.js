@@ -13,7 +13,7 @@ const HU = { orange: '#c2410c', ink: '#1b1712', cream: '#f2ece1', ball: '#e8590c
 const FONT = 'system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const TOUR_KEY = 'hu-tour-seen';
-const GLIDE_MS = 1200, IDLE_MS = 20000, LOAD_TIMEOUT_MS = 30000, WATCH_GRACE_MS = 2000, BOARD_GAMES = 7;
+const GLIDE_MS = 1200, IDLE_MS = 20000, LOAD_TIMEOUT_MS = 30000, PEOPLE_TIMEOUT_MS = 12000, WATCH_GRACE_MS = 2000, BOARD_GAMES = 7;
 // The arena's printed text in place of the game-preview words (arena-core's `words` option).
 const WORDS = {
   apron: 'HOOP UNIVERSE',
@@ -126,7 +126,7 @@ async function startArena() {   // under reduced motion (after "Show the arena a
     const [projects, data, people] = await Promise.all([
       loadProjects(),
       getJSON(new URL('arena-data.json', HERE), 'default'),
-      loadPeople(new URL('people.bin', HERE)).catch(() => null),   // without them the court and the seats are empty, and the arena still opens
+      loadPeople(new URL('people.bin', HERE), PEOPLE_TIMEOUT_MS).catch(err => { console.info('Hoop Universe: the arena opens without its people.', String((err && err.message) || err)); return null; }),
       loadScript('three-r170.js').then(() => loadScript('arena-core.js')),
     ]);
     if (phase !== 'loading') return;
@@ -838,7 +838,7 @@ function loop(now) {
   // the ribbons, the crowd and the warm-up move with the time: still under reduced motion
   const show = A.motion ? t : 0, hoop = A.warmup ? A.warmup.update(show, R3A.pixelsPerFoot) : {};
   R3A.updateNets(right => (right ? hoop : {}));
-  R3A.frame(show, hoop.swish != null ? 0.17 * Math.min(1, hoop.swish / 0.4) * Math.exp(-hoop.swish / 0.9) : 0, { look: hoop.air || [41.75, 8, 0] });   // a make draws some applause
+  R3A.frame(show, hoop.swish != null ? 0.17 * Math.min(1, hoop.swish / 0.4) * Math.exp(-hoop.swish / 0.9) : 0, { look: hoop.watch || [41.75, 10, 0] });   // a make draws some applause
   R3A.render();
   if (!A.readyAt) {
     A.readyAt = now;

@@ -165,7 +165,7 @@ function joggerPose(k, T) {
 }
 function coachPose(T) {   // arms folded, watching the shots
   const near = SHOOTERS.map((s, i) => ballAt(i, T)).find(b => b[1] === 'shot'), sway = 0.05 * Math.sin(T * 0.6);
-  return { x: 12.5, z: -1.5, yaw: Math.PI / 2 + 0.1, hip: STAND + 0.02 * Math.sin(T * 1.1), lean: 0.02 + sway * 0.4, right: [-0.38, 4.12, 0.72], left: [0.38, 4.32, 0.66], feet: [[0.55, 0.3, 0.1], [-0.55, 0.3, -0.05]], toe: 0, look: near ? near[0] : RIM, staff: true };
+  return { x: 12.5, z: -1.5, yaw: Math.PI / 2 + 0.1, hip: STAND + 0.02 * Math.sin(T * 1.1), lean: 0.02 + sway * 0.4, right: [-0.2, 4.1, 0.6], left: [0.22, 4.28, 0.52], poles: [[0.55, -1, 0.1], [-0.55, -1, 0.1]], feet: [[0.55, 0.3, 0.1], [-0.55, 0.3, -0.05]], toe: 0, look: near ? near[0] : RIM, staff: true };
 }
 
 export function posesAt(T) {
@@ -184,6 +184,7 @@ export function hoopAt(T) {
 }
 
 // The skeleton of a pose in world coordinates: every joint a mesh hangs from.
+const NECK = 0.55;   // from the base of the neck to the middle of the head
 export const SIZE = { thigh: 1.6, shin: 1.62, arm: 1.08, fore: 1.0, shoulder: 0.7, hip: 0.31, chest: 1.68, head: 2.52 };
 export function skeleton(p) {
   const S = SIZE, w = v => toWorld(p, v), sl = Math.sin(p.lean), cl = Math.cos(p.lean), up = h => [p.hip + h * cl, h * sl];
@@ -231,7 +232,7 @@ function shirtAtlas(make) {   // one cell per person: number front and back, tri
     for (const c of [0, 0.5, 1]) { g.fillStyle = ink; g.globalAlpha = 0.85; g.fillRect(x + c * w - 5, 0, 10, h * 0.42); g.globalAlpha = 1; }   // side seams under the arms
     if (k.no == null) return;
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const [c, px] of [[0.25, 46], [0.75, 66]]) { g.font = `900 ${px}px "Arial Black", "Helvetica Neue", Arial, sans-serif`; g.fillText(String(k.no), x + c * w, h * (px > 50 ? 0.48 : 0.44)); }
+    for (const [c, px] of [[0.25, 38], [0.75, 54]]) { g.font = `900 ${px}px "Arial Black", "Helvetica Neue", Arial, sans-serif`; g.fillText(String(k.no), x + c * w, h * (px > 45 ? 0.48 : 0.44)); }
   });
   return cv;
 }
@@ -244,9 +245,9 @@ function faceAtlas(make) {   // white where the skin shows; eyes, brows, mouth a
   return cv;
 }
 
-// Builds the people and the balls in `scene` and returns update(T). Ordinary lit meshes on layer 0, so they cast shadows and show in the
-// floor's reflection. make(w, h) gives a canvas; ball is the drawing for the balls' surface.
-// light: leave the small parts out of the reflection (phones).
+// Builds the people and the balls in `scene` and returns update(T). Lit meshes: the large parts cast shadows and show in the floor's
+// reflection, the small ones (hips, hair, hands, shoes) do neither. make(w, h) gives a canvas. light: no heads in the reflection either
+// (phones).
 export function createWarmup({ T3, scene, make, light = false }) {
   const N = KIT.length, M = new T3.Matrix4(), col = c => new T3.Color(c);
   const cloth = o => new T3.MeshStandardMaterial({ roughness: 0.82, metalness: 0, ...o }), skin = o => new T3.MeshStandardMaterial({ roughness: 0.55, metalness: 0, ...o });
@@ -261,7 +262,7 @@ export function createWarmup({ T3, scene, make, light = false }) {
   const staffOr = (staff, f) => k => (k.top === 2 ? staff : f(k)), tone = k => SKIN[k.skin];
   const BONES = [0, 1].flatMap(() => [[0.215, staffOr(TOPS[2], tone)], [0.158, staffOr(TOPS[2], tone)], [0.262, staffOr(BOTTOMS[2], tone)], [0.19, staffOr(BOTTOMS[2], tone)], [0.196, staffOr(BOTTOMS[2], () => '#f1ede6')]].map(([r, colour]) => ({ r, colour })));
   const torsoMat = cloth({ map: canvasTex(shirtAtlas(make)) });
-  torsoMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell;').replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv.x = vMapUv.x / ${N.toFixed(1)} + cell;`); };
+  torsoMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell;').replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv.x = (.02 + .96 * vMapUv.x) / ${N.toFixed(1)} + cell;   // clear of the neighbours' cells`); };
   const parts = {
     torso: inst(torsoGeo, torsoMat, N),
     hips: inst(loft(T3, [[-0.55, 0.3, 0.26], [-0.5, 0.56, 0.4], [-0.1, 0.58, 0.41], [0.12, 0.52, 0.36], [0.16, 0.2, 0.2]], 16), cloth(), N, i => BOTTOMS[KIT[i].top], true),
@@ -297,7 +298,9 @@ export function createWarmup({ T3, scene, make, light = false }) {
       // the head turns to what the person watches, within what a neck allows
       const d = [p.look[0] - s.head[0], p.look[1] - s.head[1], p.look[2] - s.head[2]], flat = Math.hypot(d[0], d[2]) || 1, off = clamp(mod(Math.atan2(d[0], d[2]) - p.yaw + Math.PI, 2 * Math.PI) - Math.PI, -1.1, 1.1);
       const yaw = p.yaw + off, pitch = clamp(Math.atan2(d[1], flat), -0.6, 0.7), hf = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], hu = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)];
-      seg(s.head, s.head.map((v, k) => v - hu[k]), hf); parts.head.setMatrixAt(i, M); parts.hair.setMatrixAt(i, M);
+      // it tips about the base of the neck, which stays on the shoulders
+      const base = s.head.map((v, k) => v - (s.chest[k] - s.hips[k]) / SIZE.chest * NECK), at = base.map((v, k) => v + hu[k] * NECK);
+      seg(at, at.map((v, k) => v - hu[k]), hf); parts.head.setMatrixAt(i, M); parts.hair.setMatrixAt(i, M);
       s.sides.forEach((q, j) => {
         const n = 2 * i + j, back = [-f[0], 0.2, -f[2]];
         const cuff = q.ankle.map((v, k) => v + (q.knee[k] - v) * 0.36);

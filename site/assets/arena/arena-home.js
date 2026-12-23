@@ -41,13 +41,13 @@ const SPOTS3D = {
   // floor: from over the left half, so the scoreboard stays out of frame
   floor: { pos: [-30, 62, 33], target: [-30, 0, 5], fov: 38, glow: [-24, 5, -27], size: 7, pick: [[-26, 1, 0], [40, 2, 50]] },
   // rafters: seen from the side, because the jumbotron hangs on the straight line from the near side
-  rafters: { pos: [30, 50, 20], target: [0, RAFTERS_Y, -48], fov: 38, glow: [-30, RAFTERS_Y - 10, -48], size: 8, pick: [[0, RAFTERS_Y, -48], [84, 16, 4]] },
+  rafters: { pos: [27, 52, 32], target: [1, RAFTERS_Y - 5, -48], fov: 44, glow: [-30, RAFTERS_Y - 10, -48], size: 8, pick: [[0, RAFTERS_Y, -48], [98, 16, 4]] },
   'scorers-table': { pos: [0, 10, 6], target: [0, 5, 32], fov: 38, glow: [0, 9.5, 32], size: 6, pick: [[0, 4.5, 32.2], [14, 9, 4]] },
   'wnba-banner': { pos: [20, 46, 14], target: [56, WNBA_Y, 0], fov: 38, glow: [56, WNBA_Y - 11.5, 0], size: 7, pick: [[56, WNBA_Y, 0], [3, 20, 14]] },
   'center-court': { pos: [0, 30, 36], target: [0, 0, 0], fov: 38, glow: [0, 3, 0], size: 7, pick: [[0, 1, 0], [13, 2, 13]] },
   tunnel: { pos: [-23, 16, -8], target: [-23, 6, -46], fov: 38, glow: [-23, 6, -46], size: 6, pick: [[-23, 5, -45], [10, 10, 6]] },
   // jerseys: from in front of them, right of the scoreboard so it stays out of the way
-  jerseys: { pos: [21.4, 49, -5], target: JERSEYS.c, fov: 38, glow: [28, 44.9, -30], size: 6, pick: [JERSEYS.c, [15, 9, 5]] },
+  jerseys: { pos: [21.4, 49, -4], target: [26.4, 51, -30], fov: 38, glow: [28, 44.9, -30], size: 6, pick: [JERSEYS.c, [15, 9, 5]] },
 };
 // The 24 made-up banners round the back walls, thinned to 6 (ends and near side; the far side has the champions).
 const BANNER_SLOTS = { left: [1, 2], right: [1, 2], near: [2, 5], far: [] };
@@ -266,7 +266,7 @@ function drawBoard(info, note, more) {
 function onScreen(hex) {
   const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return HU.ball;
-  const c = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)), light = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], k = light < 80 ? (80 - light) / (255 - light) : 0;
+  const c = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)), light = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], k = light < 120 ? (120 - light) / (255 - light) : 0;
   return `rgb(${c.map(v => Math.round(v + (255 - v) * k)).join(',')})`;
 }
 
@@ -301,7 +301,7 @@ function bannerCanvas(w, h, bg, trim, lines) {
   g.fillStyle = fold; g.fillRect(0, 0, w, h);
   const drop = g.createLinearGradient(0, 0, 0, h); drop.addColorStop(0, 'rgba(255,240,215,.13)'); drop.addColorStop(0.35, 'rgba(255,240,215,0)'); drop.addColorStop(1, 'rgba(0,0,0,.2)');
   g.fillStyle = drop; g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = 'destination-out';
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
   g.beginPath(); g.moveTo(0, h); g.lineTo(w / 2, h - 40); g.lineTo(w, h); g.closePath(); g.fill();
   return cv;
 }
@@ -456,17 +456,19 @@ function build(projects, data, motion) {
   // spots: a pulsing ring marker (main camera only) and an invisible pick box (layer 0, which the raycaster tests)
   const glowTex = (() => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-    const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.13, 'rgba(255,255,255,.9)'); gr.addColorStop(0.18, 'rgba(255,255,255,.1)');
-    gr.addColorStop(0.44, 'rgba(255,255,255,.1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.85)'); gr.addColorStop(0.57, 'rgba(255,255,255,.85)'); gr.addColorStop(0.63, 'rgba(255,255,255,.12)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const g = cv.getContext('2d');   // a bright ring and dot on a soft dark disc, so it reads on the pale floor and on the dark seats
+    const shade = g.createRadialGradient(64, 64, 0, 64, 64, 60); shade.addColorStop(0, 'rgba(24,12,4,.5)'); shade.addColorStop(0.62, 'rgba(24,12,4,.42)'); shade.addColorStop(1, 'rgba(24,12,4,0)');
+    g.fillStyle = shade; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = 'rgba(255,170,86,.55)'; g.lineWidth = 11; g.beginPath(); g.arc(64, 64, 36, 0, 2 * Math.PI); g.stroke();
+    g.strokeStyle = '#ffe9cf'; g.lineWidth = 5.5; g.beginPath(); g.arc(64, 64, 36, 0, 2 * Math.PI); g.stroke();
+    g.fillStyle = 'rgba(255,170,86,.6)'; g.beginPath(); g.arc(64, 64, 13, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = '#ffe9cf'; g.beginPath(); g.arc(64, 64, 9.5, 0, 2 * Math.PI); g.fill();
     return new T3.CanvasTexture(cv);
   })();
   const pickMat = new T3.MeshBasicMaterial();
   spots.forEach((s, i) => {
     const d = SPOTS3D[s.spot];
-    const glow = new T3.Sprite(new T3.SpriteMaterial({ map: glowTex, color: new T3.Color(1.5, 0.82, 0.36), blending: T3.AdditiveBlending, depthWrite: false, transparent: true }));
+    const glow = new T3.Sprite(new T3.SpriteMaterial({ map: glowTex, color: new T3.Color(1.25, 1.18, 1.1), depthWrite: false, transparent: true }));
     glow.position.set(...d.glow); glow.scale.setScalar(d.size); glow.layers.set(MAIN_ONLY); glow.userData = { spot: s.spot, base: d.size, phase: i * 0.9 };
     scene.add(glow); A.glows.push(glow);
     const pick = new T3.Mesh(new T3.BoxGeometry(...d.pick[1]), pickMat);
@@ -826,12 +828,12 @@ function loop(now) {
     const pulse = A.motion ? 0.5 + 0.5 * Math.sin(t * 2.4 + gs.userData.phase) : 0.6;
     const size = Math.min(gs.userData.base, A.camera.position.distanceTo(gs.position) * 0.12);   // no big blobs up close
     gs.scale.setScalar(size * (lit ? 1.15 : open ? 0.7 : 1) * (0.88 + 0.18 * pulse));
-    gs.material.opacity = lit ? 1 : open ? 0.35 : 0.55 + 0.45 * pulse;
+    gs.material.opacity = lit ? 1 : open ? 0.35 : 0.72 + 0.28 * pulse;
   }
   // the ribbons, the crowd and the warm-up move with the time: still under reduced motion
   const show = A.motion ? t : 0, hoop = A.warmup.update(show);
   R3A.updateNets(right => (right ? hoop : {}));
-  R3A.frame(show, hoop.swish != null ? 0.17 * Math.exp(-hoop.swish / 0.9) : 0, { look: hoop.air || [41.75, 8, 0] });   // a make draws some applause
+  R3A.frame(show, hoop.swish != null ? 0.17 * Math.min(1, hoop.swish / 0.4) * Math.exp(-hoop.swish / 0.9) : 0, { look: hoop.air || [41.75, 8, 0] });   // a make draws some applause
   R3A.render();
   if (!A.readyAt) {
     A.readyAt = now;

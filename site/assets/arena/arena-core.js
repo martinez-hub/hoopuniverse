@@ -488,7 +488,7 @@ const R3A = (() => {
       for (const s of [-1, 1]) {
         parts.push(loftGeo(s < 0 ? 3 : 4, hi ? [[2.18, .13, .14], [2.75, .17, .18], [3.12, .19, .2], [3.27, .1, .12]] : [[2.2, .15, .16], [3.1, .19, .2], [3.27, .1, .12]], sg).translate(s * .74, 0, -.08));
         parts.push(pcyl(s < 0 ? 7 : 8, .14, .1, .92, sg, s * .74, 2.22, .36, true));
-        if (hi) { parts.push(pbox(s < 0 ? 7 : 8, .17, .13, .26, s * .74, 2.21, .9)); parts.push(pcyl(5, .27, .21, 1.3, 7, s * .3, 1.58, .5, true)); parts.push(loftGeo(6, [[.04, .13, .13], [1.2, .18, .18], [1.62, .2, .21, -.02], [1.78, .1, .1, -.04]], 6).translate(s * .3, 0, 1.02)); parts.push(pbox(9, .26, .2, .62, s * .3, .1, 1.18)); }
+        if (hi) { parts.push(pbox(s < 0 ? 7 : 8, .17, .13, .26, s * .74, 2.21, .9)); parts.push(pcyl(5, .27, .21, 1.3, 7, s * .3, 1.58, .5, true)); parts.push(loftGeo(6, [[.04, .13, .13], [1.2, .18, .18], [1.62, .2, .21, -.02], [1.78, .1, .1, -.04]], 6).translate(s * .3, 0, 1.02)); parts.push(pbox(6, .26, .2, .62, s * .3, .1, 1.18)); }
       }
       if (!hi) { parts.push(pbox(5, 1.0, .42, 1.3, 0, 1.56, .5)); parts.push(pbox(6, .86, 1.42, .34, 0, .74, 1.0)); }
     } else if (detail === "lo") {
@@ -640,7 +640,7 @@ const R3A = (() => {
   let phoneMat = null;
   function phones(grp, list) {
     const r = hashRng(5150), P = [], S = [];
-    for (const q of list) if (q.flag >= 0 && r() < .035) { P.push(q.x, q.y + 3.1, q.z); S.push(r()); }
+    for (const q of list) if (q.flag >= 0 && r() < .035) { P.push(q.x + Math.sin(q.yaw) * 1.2, q.y + 3.5, q.z + Math.cos(q.yaw) * 1.2); S.push(r()); }
     const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.Float32BufferAttribute(P, 3)); g.setAttribute("seed", new T3.Float32BufferAttribute(S, 1));
     phoneMat = new T3.ShaderMaterial({ transparent: true, depthWrite: false, blending: T3.AdditiveBlending, uniforms: { uTime: { value: 0 }, uPx: { value: 1 } },
       vertexShader: `attribute float seed; uniform float uTime; uniform float uPx; varying float vA; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); float w = fract(seed * 91.7), t = fract(uTime * (.045 + .05 * w) + seed * 7.); vA = w > .82 ? smoothstep(0., .012, t) * smoothstep(.05, .02, t) * 2.6 : .3 + .22 * sin(uTime * (.5 + w) + seed * 40.); gl_Position = projectionMatrix * m; gl_PointSize = max(1.5, uPx * (w > .82 ? 1.5 : .62) / -m.z); }`,

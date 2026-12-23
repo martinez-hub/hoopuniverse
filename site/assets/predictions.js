@@ -157,6 +157,9 @@
     return el('div', { class: 'strip-wrap' }, bar, labels, mkt);
   }
 
+  // What a pick made before its game has a line rests on, by the data's `basis` ("form", or a file without the field: the game features alone).
+  function earlyBasis(g) { return g.basis === 'earlier lines' ? 'the betting lines of each team\u2019s earlier games and who is out' : 'team form alone'; }
+
   function marketLine(home, away, g) {
     var mkt = null;
     if (g.market && g.market.p_market != null) {
@@ -167,7 +170,7 @@
         'Betting line' + (g.market.books > 1 ? ' (' + g.market.books + ' books)' : '') + ': ' + mfav.abbr + ' ' + pct(mp) + spread +
         (g.p_model != null ? '. The model without the line: ' + home.abbr + ' ' + pct(g.p_model) : ''));
     } else if (g.uses_line === false) {
-      mkt = el('p', { class: 'strip-mkt' }, 'No betting line posted yet; this is the model from team form alone.');
+      mkt = el('p', { class: 'strip-mkt' }, 'No betting line posted yet; this pick comes from ' + earlyBasis(g) + '.');
     }
     return mkt;
   }
@@ -276,10 +279,10 @@
 
   // Above a later day's rows: what opening one gives, and which picks were made without a betting line.
   function rowsNote(games) {
-    var bare = games.filter(function (g) { return !(g.market && g.market.p_market != null) && g.uses_line === false; }).length;
-    return el('p', { class: 'nba-note' }, 'Open a game for its projected score, player lines and injuries.' + (!bare ? ''
-      : bare === games.length ? ' No betting line posted yet: these picks are the model from team form alone.'
-        : ' No betting line posted yet for ' + bare + ' of the ' + games.length + ' games: those picks are the model from team form alone.'));
+    var bare = games.filter(function (g) { return !(g.market && g.market.p_market != null) && g.uses_line === false; });
+    var bases = bare.map(earlyBasis).filter(function (b, i, all) { return all.indexOf(b) === i; });
+    return el('p', { class: 'nba-note' }, 'Open a game for its projected score, player lines and injuries.' + (!bare.length ? ''
+      : ' No betting line posted yet' + (bare.length === games.length ? ': these' : ' for ' + bare.length + ' of the ' + games.length + ' games: those') + ' picks come from ' + bases.join(', or ') + '.'));
   }
 
   function renderSlate(data) {
@@ -414,7 +417,7 @@
   }
 
   // ---------------------------------------------------------------- backtest
-  var MODEL_NAMES = { equine_market: 'Gaussian process with the line', market: 'Betting line (close)', equine_gp: 'Gaussian process without the line', logistic: 'Logistic regression', elo: 'Elo rating', home_team: 'Always the home team' };
+  var MODEL_NAMES = { equine_market: 'Gaussian process with the line', market: 'Betting line (close)', equine_early: 'Gaussian process on earlier lines, before the game has one', equine_gp: 'Gaussian process on team form alone', logistic: 'Logistic regression', elo: 'Elo rating', home_team: 'Always the home team' };
 
   function seasonLabel(s) { return (s - 1) + '–' + String(s).slice(2); }
 
@@ -466,7 +469,7 @@
     var box = document.getElementById('backtest');
     box.textContent = '';
     var w = bt.winner;
-    var models = ['equine_market', 'market', 'equine_gp', 'logistic', 'elo', 'home_team'].filter(function (m) { return w.seasons[0] && w.seasons[0][m]; });
+    var models = ['equine_market', 'market', 'equine_early', 'equine_gp', 'logistic', 'elo', 'home_team'].filter(function (m) { return w.seasons[0] && w.seasons[0][m]; });
 
     var head = el('tr', null, el('th', { scope: 'col' }, 'Model'));
     w.seasons.forEach(function (s) { head.appendChild(el('th', { scope: 'col' }, seasonLabel(s.season))); });
@@ -549,6 +552,7 @@
         (w.mirrored ? ' Each training game is used twice, once from each team\u2019s side, and each prediction averages the two views, so the model treats home and away teams consistently.' : '') +
         ' It is retrained at every update on ' +
         w.trained_on.toLocaleString('en-US') + ' games.' +
+        (w.early ? ' Before a game has a betting line, its pick comes from the lines of the two teams\u2019 earlier games instead: they are turned into the line to expect, adjusted for who is out and who is tired, and a Gaussian-process head trained on past closing lines and results turns that into the win probability.' : '') +
         (w.stacked ? ' When a betting line is posted, a second Gaussian-process head takes two inputs, the line\u2019s win probability (several sportsbooks\u2019 median, bookmaker margin removed) and the team-form model\u2019s, and its output is the published pick. Over three seasons that model matched the closing line within noise and did not beat it, nor the opening line: what the features know, the betting market has largely priced in already.' : '')),
       el('p', null, el('b', null, 'Scores and stat lines. '),
         'TimesFM 2.5 reads each team’s points, and each rotation player’s points, rebounds, assists and threes, as a time series of up to ' +

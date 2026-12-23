@@ -421,8 +421,11 @@ test('a later day says which picks have no betting line behind them, and a line 
   const day = (...extras) => latest({ games: [game('2026-12-20', '2026-12-21T00:30:00Z'), ...extras.map(e => game('2026-12-21', '2026-12-22T03:30:00Z', e))] });
   const note = async data => text(findAll((await load({ latest: data })).ids.slate, hasClass('nba-note'))[0]);
   const base = 'Open a game for its projected score, player lines and injuries.';
-  assert.equal(await note(day({}, {})), base + ' No betting line posted yet: these picks are the model from team form alone.');
-  assert.equal(await note(day({}, { market, uses_line: true })), base + ' No betting line posted yet for 1 of the 2 games: those picks are the model from team form alone.');
+  assert.equal(await note(day({}, {})), base + ' No betting line posted yet: these picks come from team form alone.');
+  assert.equal(await note(day({}, { market, uses_line: true })), base + ' No betting line posted yet for 1 of the 2 games: those picks come from team form alone.');
+  const early = { uses_line: false, basis: 'earlier lines' };
+  assert.equal(await note(day(early, early)), base + ' No betting line posted yet: these picks come from the betting lines of each team’s earlier games and who is out.');
+  assert.equal(await note(day(early, { uses_line: false, basis: 'form' })), base + ' No betting line posted yet: these picks come from the betting lines of each team’s earlier games and who is out, or team form alone.');
   assert.equal(await note(day({ market, uses_line: true })), base);
   const p = await load({ latest: day({ novelty: 0.95 }, { novelty: 0.5 }, { p_home: null }) });
   const lines = cards(p).slice(1).map(c => text(c.children[0]));

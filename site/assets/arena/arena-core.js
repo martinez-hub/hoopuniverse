@@ -37,7 +37,7 @@ const R3A = (() => {
     banners: [["HOME", "COURT", "EST. SIM"], ["LOUD", "HOUSE", "SECTION 1"], ["DEFEND", "THE", "FLOOR"], ["{ab}", "FOREVER", "•"], ["SIXTH", "FAN", "NO. 00"],
       ["SIM", "LEAGUE", "NIGHT"], ["EVERY", "POSSESSION", "COUNTS"], ["NOT A", "REAL", "GAME"]],
   };
-  let WORDS = WORDS0, boardMat = null, bannerKeep = null;
+  let WORDS = WORDS0, boardMat = null, bannerKeep = null, lightCrowd = false, SHOW = false;
   const reflPx = new T3.Vector2();
   const withAb = s => String(s).split("{ab}").join(homeInfo.abbr);
 
@@ -248,6 +248,27 @@ const R3A = (() => {
     const t = new T3.CanvasTexture(cv); t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 4;
     return t;
   }
+  // The suites' windows: 48 ft of wall a tile, four rooms, each with its own warm light, a counter, a screen and a few guests.
+  function suiteTexture() {
+    const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 128;
+    const g = cv.getContext("2d"), r = hashRng(77);
+    g.fillStyle = "#0a0b0e"; g.fillRect(0, 0, 1024, 128);
+    for (let k = 0; k < 4; k++) {
+      const x = k * 256 + 8, w = 240, warm = ["#ffd7a0", "#ffc27a", "#ffe3bd", "#ffcf94"][k], lit = [.8, .5, .95, .62][k];
+      const gr = g.createLinearGradient(0, 8, 0, 120); gr.addColorStop(0, warm); gr.addColorStop(.35, "#8a5a2c"); gr.addColorStop(1, "#2a1a0e");
+      g.globalAlpha = lit; g.fillStyle = gr; g.fillRect(x, 8, w, 112); g.globalAlpha = 1;
+      g.fillStyle = "rgba(255,246,225,.95)"; for (let j = 0; j < 5; j++) g.fillRect(x + 24 + j * 46, 12, 16, 4);                      // downlights
+      g.fillStyle = ["#7fb4ff", "#ff9d5c", "#9fe0c0", "#7fb4ff"][k]; g.globalAlpha = .75; g.fillRect(x + 150 - k * 22, 30, 44, 24); g.globalAlpha = 1;   // a screen on the back wall
+      for (let j = 0; j < 6; j++) {                                                                                                    // guests, backlit
+        const px = x + 20 + j * 37 + r() * 16, t = 58 + r() * 14; if (r() < .25) continue;
+        g.fillStyle = `rgba(${18 + r() * 30},${12 + r() * 18},${10 + r() * 16},.94)`; g.beginPath(); g.arc(px, t, 7.5, 0, 7); g.fill(); g.beginPath(); g.ellipse(px, t + 30, 14, 24, 0, 0, 7); g.fill();
+      }
+      g.fillStyle = "rgba(14,12,12,.92)"; g.fillRect(x, 98, w, 22);                                                                     // the front ledge
+      g.fillStyle = "#0a0b0e"; for (let j = 1; j < 3; j++) g.fillRect(x + j * w / 3 - 2, 8, 4, 112);                                     // mullions
+    }
+    const t = new T3.CanvasTexture(cv); t.colorSpace = T3.SRGBColorSpace; t.wrapS = T3.RepeatWrapping; t.anisotropy = 8;
+    return t;
+  }
   function netTexture() {
     const cv = document.createElement("canvas"); cv.width = 256; cv.height = 256;
     const g = cv.getContext("2d"); g.clearRect(0, 0, 256, 256);
@@ -285,6 +306,7 @@ const R3A = (() => {
     const glass = new T3.MeshPhysicalMaterial({ color: 0xe9f6ff, roughness: .03, metalness: 0, transparent: true, opacity: .17, envMapIntensity: 2.2, clearcoat: 1, clearcoatRoughness: .04, depthWrite: false });
     const white = new T3.MeshBasicMaterial({ color: new T3.Color(.86, .86, .86) });
     const padMat = new T3.MeshStandardMaterial({ color: homeCol, roughness: .82, metalness: 0 });
+    const cartMat = new T3.MeshStandardMaterial({ color: 0x15171c, roughness: .55, metalness: .25 });
     const steel = new T3.MeshStandardMaterial({ color: 0x8b9199, roughness: .34, metalness: .85 });
     const darkSteel = new T3.MeshStandardMaterial({ color: 0x23262b, roughness: .5, metalness: .6 });
     const rimMat = new T3.MeshStandardMaterial({ color: 0xe2501a, roughness: .38, metalness: .35, emissive: 0x220800 });
@@ -330,10 +352,11 @@ const R3A = (() => {
     const netMat = new T3.MeshBasicMaterial({ map: netTexture(), color: new T3.Color(.92, .92, .92), side: T3.DoubleSide, alphaTest: .32, alphaToCoverage: true });
     const net = new T3.Mesh(ng, netMat); net.position.set(d * 1.2, 0, 0); net.frustumCulled = false; rimGrp.add(net);
     // stanchion: padded base cart behind the baseline, mast, boom to the board, a brace
-    boxAt(4.4, 3.3, 4.6, W3(bx - d * 7.7, 25, 1.65), padMat, big);
+    boxAt(4.4, 3.3, 4.6, W3(bx - d * 7.7, 25, 1.65), cartMat, big);
+    boxAt(.34, 3.0, 4.7, W3(bx - d * 5.45, 25, 1.6), padMat, big);                               // padded front of the cart
     boxAt(1.0, .5, 4.9, W3(bx - d * 7.7, 25, 3.5), darkSteel);
-    beam(W3(bx - d * 8.6, 25, 3.3), W3(bx - d * 7.9, 25, 11.9), 1.5, 1.2, padMat, big);          // mast
-    beam(W3(bx - d * 8.1, 25, 11.75), W3(bx + d * 3.7, 25, 11.3), .9, .85, padMat, big);          // boom
+    beam(W3(bx - d * 8.6, 25, 3.3), W3(bx - d * 7.9, 25, 11.9), 1.15, .95, cartMat, big);         // mast
+    beam(W3(bx - d * 8.1, 25, 11.75), W3(bx + d * 3.7, 25, 11.3), .62, .62, cartMat, big);         // boom
     beam(W3(bx - d * 7.4, 25, 6.2), W3(bx - d * 1.0, 25, 10.9), .3, .3, steel, { shadow: true });  // brace
     boxAt(.3, 1.5, 1.3, W3(bx + d * 3.62, 25, 10.7), darkSteel);                                  // board mount
     // shot clock above the board: a dark housing with a display on the court side and on the back
@@ -441,26 +464,38 @@ const R3A = (() => {
     g.computeVertexNormals();
     return partGeo(g, 1);
   }
+  // a closed tube through elliptical rings [y, half-width, half-depth, z offset]
+  function loftGeo(part, rings, seg) {
+    const P = [], I = [], n = rings.length;
+    for (const [y, rx, rz, z = 0] of rings) for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; P.push(Math.cos(a) * rx, y, Math.sin(a) * rz + z); }
+    for (let k = 0; k < n - 1; k++) for (let i = 0; i < seg; i++) { const a = k * seg + i, b = k * seg + (i + 1) % seg; I.push(a, a + seg, b, b, a + seg, b + seg); }
+    const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+    g.setAttribute("part", new T3.BufferAttribute(new Float32Array(P.length / 3).fill(part), 1));
+    return g;
+  }
+  const TORSO = [[1.3, .1, .1], [1.34, .46, .4], [1.9, .47, .36, -.02], [2.55, .56, .38, -.06], [3.0, .66, .37, -.09], [3.24, .6, .31, -.1], [3.42, .3, .2, -.1], [3.6, .15, .15, -.08]];
+  const HEAD = [[3.5, .15, .16, -.07], [3.6, .22, .25, -.02], [3.78, .28, .33, -.03], [3.98, .3, .35, -.06], [4.16, .25, .3, -.08], [4.28, .13, .16, -.09], [4.31, .02, .03, -.09]];
+  const every = (rings, keep) => rings.filter((r, i) => keep.includes(i));
   // three levels of detail: "hi" for courtside and the front rows, "mid" for the rest of the lower bowl, "lo" upstairs
   function personGeo(detail) {
     const parts = [];
     if (detail === "hi" || detail === "mid") {
-      const hi = detail === "hi", sg = hi ? 5 : 4;
+      const hi = detail === "hi", sg = hi ? 6 : 4;
       parts.push(pbox(0, 1.6, 1.5, .18, 0, 1.98, -.66));
       if (hi) parts.push(pbox(0, 1.6, .16, 1.15, 0, 1.3, -.05));
-      parts.push(torsoGeo(hi ? 8 : 6, 1.38, 3.36, 1.14, 1.56, .76, .64, -.1));
-      parts.push(partGeo(new T3.SphereGeometry(.37, hi ? 8 : 6, hi ? 6 : 4).translate(0, 3.9, -.06), 2));
+      parts.push(loftGeo(1, hi ? TORSO : every(TORSO, [1, 3, 4, 5, 6]), hi ? 10 : 6));
+      parts.push(loftGeo(2, hi ? HEAD : every(HEAD, [0, 2, 4, 6]), hi ? 8 : 6));
       for (const s of [-1, 1]) {
-        parts.push(pcyl(s < 0 ? 3 : 4, .15, .17, 1.0, sg, s * .8, 2.73, -.08));
-        parts.push(pcyl(s < 0 ? 7 : 8, .14, .115, .92, sg, s * .8, 2.22, .36, true));
-        if (hi) { parts.push(pcyl(5, .25, .2, 1.3, 6, s * .33, 1.58, .5, true)); parts.push(pcyl(6, .15, .18, 1.42, 5, s * .33, .74, 1.0)); }
+        parts.push(loftGeo(s < 0 ? 3 : 4, hi ? [[2.18, .13, .14], [2.75, .17, .18], [3.12, .19, .2], [3.27, .1, .12]] : [[2.2, .15, .16], [3.1, .19, .2], [3.27, .1, .12]], sg).translate(s * .74, 0, -.08));
+        parts.push(pcyl(s < 0 ? 7 : 8, .14, .1, .92, sg, s * .74, 2.22, .36, true));
+        if (hi) { parts.push(pbox(s < 0 ? 7 : 8, .17, .13, .26, s * .74, 2.21, .9)); parts.push(pcyl(5, .27, .21, 1.3, 7, s * .3, 1.58, .5, true)); parts.push(loftGeo(6, [[.04, .13, .13], [1.2, .18, .18], [1.62, .2, .21, -.02], [1.78, .1, .1, -.04]], 6).translate(s * .3, 0, 1.02)); parts.push(pbox(9, .26, .2, .62, s * .3, .1, 1.18)); }
       }
-      if (!hi) { parts.push(pbox(5, 1.1, .42, 1.3, 0, 1.56, .5)); parts.push(pbox(6, 1.0, 1.42, .38, 0, .74, 1.0)); }
+      if (!hi) { parts.push(pbox(5, 1.0, .42, 1.3, 0, 1.56, .5)); parts.push(pbox(6, .86, 1.42, .34, 0, .74, 1.0)); }
     } else if (detail === "lo") {
       parts.push(pbox(0, 1.6, 1.4, .16, 0, 1.95, -.66));
-      parts.push(torsoGeo(5, 1.2, 3.36, 1.25, 1.6, .9, .64, -.1));
-      parts.push(partGeo(new T3.SphereGeometry(.38, 5, 3).translate(0, 3.9, -.06), 2));
-      for (const s of [-1, 1]) parts.push(pbox(s < 0 ? 3 : 4, .3, 1.1, .34, s * .82, 2.68, .0));
+      parts.push(loftGeo(1, every(TORSO, [1, 4, 5, 6]), 5));
+      parts.push(loftGeo(2, every(HEAD, [0, 2, 4, 6]), 5));
+      for (const s of [-1, 1]) parts.push(pbox(s < 0 ? 3 : 4, .28, 1.1, .34, s * .76, 2.68, .0));
       parts.push(pbox(5, 1.2, .42, 1.25, 0, 1.5, .5));
     } else {
       // photographer: sitting on the floor, legs folded, camera to the eye
@@ -495,13 +530,13 @@ const R3A = (() => {
         float isL = step(2.5, pt) * step(pt, 3.5) + step(6.5, pt) * step(pt, 7.5), isR = step(3.5, pt) * step(pt, 4.5) + step(7.5, pt);
         float sd = isR - isL;
         if (pt > 6.5 && pt < 8.5) {
-          vec3 E = vec3(sd * .8, 2.24, -.08);
+          vec3 E = vec3(sd * .74, 2.24, -.08);
           float crossed = step(.66, h3) * (1. - stand);
           p = rotY(p, E, -sd * (.3 + .7 * crossed + .55 * clap));
           p = rotX(p, E, -.9 * step(.86, h2) * (1. - stand) * step(0., sd) + 1.15 * armUp - .5 * clap);
         }
         if (abs(sd) > .5) {
-          vec3 S = vec3(sd * .8, 3.2, -.08);
+          vec3 S = vec3(sd * .74, 3.2, -.08);
           p = rotX(p, S, -(.12 + .35 * clap + armUp * (2.5 + .28 * sin(uTime * (7. + 3. * h3) + seed * 40.))));
         }
         if (pt > .5 && (pt < 4.5 || pt > 6.5)) {
@@ -529,7 +564,8 @@ const R3A = (() => {
       vec2 dc = max(abs(aPos.xz) - vec2(47., 25.), 0.);
       float spill = .15 + .9 * exp(-length(dc) / 22.);
       vec3 L = normalize(vec3(-aPos.x * .75, 40., -aPos.z * .75));
-      vLight = spill * (.26 + .22 * max(n.y, 0.) + .8 * max(dot(n, L), 0.));
+      float crease = mix(.42, 1., smoothstep(.9, 3.1, position.y));   // the body shades itself and the row in front of it shades the legs
+      vLight = spill * crease * (.24 + .3 * max(n.y, 0.) + .95 * max(dot(n, L), 0.));
       vHaze = clamp((wp.y - 14.) / 110., 0., .42);
       vCol = aCol.rgb; vN0 = normal; vPart = pt; vSeed = seed;
       gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
@@ -564,7 +600,7 @@ const R3A = (() => {
   function crowdMaterial(homeCol, staticPose) {
     const m = new T3.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uExcite: { value: 0 }, uBall: { value: new T3.Vector2() }, uSeat: { value: new T3.Color(homeCol).lerp(new T3.Color(0x1d2026), .55).multiplyScalar(.55) },
-        uHaze: { value: new T3.Color(.05, .058, .075) }, uGain: { value: .62 } },
+        uHaze: { value: new T3.Color(.05, .058, .075) }, uGain: { value: .86 } },
       vertexShader: CROWD_VS, fragmentShader: CROWD_FS, defines: staticPose ? { STATIC_POSE: 1 } : {},
     });
     crowdMats.push(m);
@@ -588,6 +624,30 @@ const R3A = (() => {
     return mesh;
   }
 
+  // Soft light shafts under every other lamp: open cones, brightest at the lamp, fading down and towards their edges.
+  let beamMat = null;
+  function beams(grp, lamps) {
+    const cones = lamps.filter((l, i) => i % 2 === 0).map(([x, z]) => {
+      const L = 74, g = new T3.CylinderGeometry(.9, 10.5, L, 18, 1, true).translate(0, -L / 2, 0), tx = -x * .0062, tz = -z * .0072;
+      return g.rotateX(-tz).rotateZ(tx).translate(x, LAMP_Y, z);
+    });
+    beamMat = new T3.ShaderMaterial({ transparent: true, depthWrite: false, blending: T3.AdditiveBlending, side: T3.FrontSide, uniforms: { uGain: { value: .06 } },
+      vertexShader: `varying vec2 vU; varying vec3 vN; varying vec3 vV; void main() { vU = uv; vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }`,
+      fragmentShader: `uniform float uGain; varying vec2 vU; varying vec3 vN; varying vec3 vV; void main() { float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1., .95, .86) * uGain * pow(f, 1.8) * pow(clamp(vU.y, 0., 1.), 2.6), 1.); }` });
+    const m = new T3.Mesh(AD.mergeGeometries(cones), beamMat); m.renderOrder = 5; m.frustumCulled = false; grp.add(m);
+  }
+  // Phones held up in the upper deck: points that glint now and then.
+  let phoneMat = null;
+  function phones(grp, list) {
+    const r = hashRng(5150), P = [], S = [];
+    for (const q of list) if (q.flag >= 0 && r() < .035) { P.push(q.x, q.y + 3.1, q.z); S.push(r()); }
+    const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.Float32BufferAttribute(P, 3)); g.setAttribute("seed", new T3.Float32BufferAttribute(S, 1));
+    phoneMat = new T3.ShaderMaterial({ transparent: true, depthWrite: false, blending: T3.AdditiveBlending, uniforms: { uTime: { value: 0 }, uPx: { value: 1 } },
+      vertexShader: `attribute float seed; uniform float uTime; uniform float uPx; varying float vA; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); float w = fract(seed * 91.7), t = fract(uTime * (.045 + .05 * w) + seed * 7.); vA = w > .82 ? smoothstep(0., .012, t) * smoothstep(.05, .02, t) * 2.6 : .3 + .22 * sin(uTime * (.5 + w) + seed * 40.); gl_Position = projectionMatrix * m; gl_PointSize = max(1.5, uPx * (w > .82 ? 1.5 : .62) / -m.z); }`,
+      fragmentShader: `varying float vA; void main() { vec2 q = gl_PointCoord - .5; float d = dot(q, q) * 4.; if (d > 1.) discard; gl_FragColor = vec4(vec3(.84, .92, 1.) * vA * (1. - d), 1.); }` });
+    grp.add(new T3.Points(g, phoneMat));
+  }
+
   function buildBowl(homeCol, awayCol) {
     const grp = new T3.Group();
     const P = [], Cc = [];                                     // static unlit geometry: positions, linear colours
@@ -599,16 +659,28 @@ const R3A = (() => {
       quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col); quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], mul(col, .8));
       quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], mul(col, .9)); quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], mul(col, .9));
     };
+    const strut = (a, b, w, col) => {   // a square bar from a to b
+      const d = new T3.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = (Math.abs(d.y) > .9 ? new T3.Vector3(1, 0, 0) : new T3.Vector3(0, 1, 0)).cross(d).normalize(), v = d.clone().cross(u), h = w / 2;
+      const at = (p, i, j) => [p[0] + u.x * i * h + v.x * j * h, p[1] + u.y * i * h + v.y * j * h, p[2] + u.z * i * h + v.z * j * h], c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      for (let k = 0; k < 4; k++) { const [i, j] = c[k], [m, n] = c[(k + 1) % 4]; quad(at(a, i, j), at(b, i, j), at(b, m, n), at(a, m, n), mul(col, [.55, .8, 1.15, .8][k])); }
+    };
+    // a box truss from a to b: four chords, w wide and h deep, with zigzag bracing
+    const truss = (a, b, w, h, col, bay = 4) => {
+      const len = Math.hypot(b[0] - a[0], b[2] - a[2]), nx = -(b[2] - a[2]) / len * w / 2, nz = (b[0] - a[0]) / len * w / 2, n = Math.max(2, Math.round(len / bay));
+      const at = (f, s, t) => [a[0] + (b[0] - a[0]) * f + nx * s, a[1] + t * h, a[2] + (b[2] - a[2]) * f + nz * s];
+      for (const s of [-1, 1]) for (const t of [0, 1]) strut(at(0, s, t), at(1, s, t), .32, col);
+      for (let k = 0; k < n; k++) { const f = k / n, g = (k + 1) / n, o = k % 2; for (const s of [-1, 1]) strut(at(f, s, o), at(g, s, 1 - o), .17, col); strut(at(f, -1, o), at(f, 1, o), .17, col); }
+    };
     const cConcrete = lin(0x25272e), cAisle = lin(0x474b55), cWall = lin(0x1c1f27), cDark = lin(0x0b0c10);
     const cPad = lin(homeCol, .8), cRail = lin(0xaab2bf), cFloor = lin(0x23262e);
     const rr = hashRng(4242);
     const home = new T3.Color(homeCol), away = new T3.Color(awayCol);
     const palette = [];
     const pushCol = (hex, w, fan) => { for (let k = 0; k < w; k++) palette.push([new T3.Color(hex), fan]); };
-    const homeLight = home.clone().lerp(new T3.Color(0xffffff), .38), homeMid = home.clone().lerp(new T3.Color(0xffffff), .12);
-    // clothing: about a third in the home colours, a few in the away colour, the rest everyday tones
-    pushCol(homeMid, 6, 1); pushCol(homeLight, 5, 1); pushCol(0xe9e9e4, 3, 1); pushCol(away, 1, .12);
-    for (const hex of [0x16171b, 0x16171b, 0x2b2e36, 0x2b2e36, 0x3d4350, 0x3d4350, 0x6f757f, 0x9a9da3, 0xd9d6cc, 0x25344f, 0x25344f, 0x3c5a80, 0x5a2327, 0x6e3a30, 0x2f4a36, 0x7d6c52, 0xa39379, 0x4a3f5c, 0x86505a, 0x2f5e66]) pushCol(hex, 1, .8);
+    const homeDeep = home.clone().multiplyScalar(.55), homeWarm = home.clone().lerp(new T3.Color(0xffb347), .3);
+    // clothing: about a quarter in the home colours, a few in the away colour, the rest everyday tones
+    pushCol(home, 3, 1); pushCol(homeDeep, 2, 1); pushCol(homeWarm, 2, 1); pushCol(0xe9e4d8, 4, 1); pushCol(away, 1, .12);
+    for (const hex of [0x14151a, 0x14151a, 0x1d2027, 0x2b2e36, 0x2b2e36, 0x3d4350, 0x4c5464, 0x6f757f, 0x9a9da3, 0xc9c5ba, 0x1c2b47, 0x25344f, 0x31507c, 0x4d79a8, 0x5a2327, 0x74352c, 0x24432f, 0x3f6a4b, 0x7d6c52, 0xa39379, 0x3b3350, 0x2f5e66, 0x8c6a2f]) pushCol(hex, 1, .8);
     const seats = { lower: [], upper: [], court: [], photo: [] };
     const person = (x, y, z, yaw, opts = {}) => {
       const [c, fan] = palette[Math.floor(rr() * palette.length)], k = .78 + rr() * .4;
@@ -616,7 +688,7 @@ const R3A = (() => {
       return { x, y, z, yaw, col: [c.r * k, c.g * k, c.b * k], seed: .001 + rr() * .998, fan, scale: .9 + rr() * .19, flag: empty ? -1 : standing ? 1 : 0, ...opts.tag };
     };
     // ---- tiers: treads, risers, aisles, tunnels, seats
-    const ledWall = { p: [], uv: [], i: [] }, ledFascia = { p: [], uv: [], i: [] };
+    const ledWall = { p: [], uv: [], i: [] }, ledFascia = { p: [], uv: [], i: [] }, suites = { p: [], uv: [], i: [] };
     const ledQuad = (L, a, b, y0, y1, u0, u1) => { const n = L.p.length / 3; L.p.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1]); L.uv.push(u0, 0, u1, 0, u1, 1, u0, 1); L.i.push(n, n + 1, n + 2, n, n + 2, n + 3); };
     for (const t of [LB, UB]) {
       const ring = ringOf(t); let run = 0;
@@ -678,6 +750,7 @@ const R3A = (() => {
     // ---- between the tiers: back wall of the lower bowl with concourse portals, the soffit of the upper deck
     {
       const ring = ringOf(LB), dB = LB.rows * LB.dep, yTop = LB.y0 + (LB.rows - 1) * LB.rise, uring = ringOf(UB);
+      let along = 0;
       ring.forEach((sec, si) => {
         const straight = sec.len != null, cells = rowCells(LB, si, sec, LB.rows - 1);
         for (const [v0, v1, type] of cells) {
@@ -687,6 +760,9 @@ const R3A = (() => {
             const p0 = ringPt(LB, sec, a, dB), p1 = ringPt(LB, sec, b, dB), u0 = ringPt(UB, uring[si], a, 0), u1 = ringPt(UB, uring[si], b, 0);
             const portal = type === "aisle";
             quad([p0[0], yTop, p0[1]], [p1[0], yTop, p1[1]], [p1[0], UB.yFloor, p1[1]], [p0[0], UB.yFloor, p0[1]], portal ? lin(0x4a3a24, .8) : mul(cWall, .7), portal ? lin(0x1a140c) : mul(cWall, .5));
+            const w = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+            if (!portal) { const e0 = ringPt(LB, sec, a, dB - .06), e1 = ringPt(LB, sec, b, dB - .06); ledQuad(suites, e0, e1, yTop + .5, UB.yFloor - .35, along / 48, (along + w) / 48); }
+            along += w;
             quad([u0[0], UB.yFloor, u0[1]], [u1[0], UB.yFloor, u1[1]], [p1[0], UB.yFloor, p1[1]], [p0[0], UB.yFloor, p0[1]], mul(cDark, 1.2));
           }
         }
@@ -705,20 +781,23 @@ const R3A = (() => {
     const E = UB.hx + UB.rows * UB.dep + 2, Ez = UB.hz + UB.rows * UB.dep + 2;
     quad([-LB.hx - 1, -.04, -LB.hz - 1], [LB.hx + 1, -.04, -LB.hz - 1], [LB.hx + 1, -.04, LB.hz + 1], [-LB.hx - 1, -.04, LB.hz + 1], cFloor);
     quad([-E, ROOF_Y, -Ez], [E, ROOF_Y, -Ez], [E, ROOF_Y, Ez], [-E, ROOF_Y, Ez], mul(cDark, .7));
+    const cSteel = lin(0x59616e, .62);
+    for (let x = -96; x <= 96; x += 12) quad([x - .5, ROOF_Y - .3, -Ez], [x + .5, ROOF_Y - .3, -Ez], [x + .5, ROOF_Y - .3, Ez], [x - .5, ROOF_Y - .3, Ez], mul(cSteel, .34));
+    for (const x of [-72, -36, 36, 72]) truss([x, ROOF_Y - 9, -Ez + 2], [x, ROOF_Y - 9, Ez - 2], 4, 8, mul(cSteel, .75), 9);
     // ---- light rig: trusses with lamp heads over the court, catwalk frame
     const lampP = [], glowP = [];
-    const cTruss = lin(0x191b20);
+    const cTruss = lin(0x3c424d, .55);
     for (const sz of [-1, 1]) for (const zr of LAMP_ROWS) {
       const z = sz * zr;
-      boxQ(-52, LAMP_Y + .6, z - .5, 52, LAMP_Y + 1.8, z + .5, cTruss);
+      truss([-52, LAMP_Y + .7, z], [52, LAMP_Y + .7, z], 1.6, 2.2, cSteel, 3.6);
       for (let k = 0; k < LAMP_N; k++) {
         const x = (k - (LAMP_N - 1) / 2) * LAMP_PITCH;
         lampP.push([x, z]); glowP.push(x, LAMP_Y - .3, z);
       }
     }
-    for (const sx of [-52, 52]) boxQ(sx - .5, LAMP_Y + .6, -LAMP_ROWS[1], sx + .5, LAMP_Y + 1.8, LAMP_ROWS[1], cTruss);
-    for (const sx of [-30, 0, 30]) boxQ(sx - .4, LAMP_Y + .7, -LAMP_ROWS[1], sx + .4, LAMP_Y + 1.6, LAMP_ROWS[1], cTruss);
+    for (const sx of [-52, -30, 0, 30, 52]) truss([sx, LAMP_Y + .7, -LAMP_ROWS[1]], [sx, LAMP_Y + .7, LAMP_ROWS[1]], 1.6, 2.2, cSteel, 4);
     for (const sx of [-52, 52]) for (const sz of [-1, 1]) for (const zr of LAMP_ROWS) boxQ(sx - .15, LAMP_Y + 1.8, sz * zr - .15, sx + .15, ROOF_Y, sz * zr + .15, cTruss);
+    if (SHOW) beams(grp, lampP);
     {
       const g = new T3.BoxGeometry(2.6, .5, 1.7), parts = lampP.map(([x, z]) => g.clone().translate(x, LAMP_Y + .25, z));
       const lamps = new T3.Mesh(AD.mergeGeometries(parts), new T3.MeshBasicMaterial({ color: new T3.Color(7, 6.7, 6.1) }));
@@ -732,7 +811,14 @@ const R3A = (() => {
       const y = BOARD_Y, hw = 11, hh = 6.5;
       boxQ(-hw, y - hh - .4, -hw, hw, y + hh + .4, hw, lin(0x101114));
       boxQ(-hw - 1.2, y - hh - 2.6, -hw - 1.2, hw + 1.2, y - hh - .4, hw + 1.2, lin(0x0c0d10));
-      for (const [x, z] of [[-8, -8], [8, -8], [-8, 8], [8, 8]]) boxQ(x - .12, y + hh, z - .12, x + .12, ROOF_Y, z + .12, cTruss);
+      const yS = y + hh + 9.5;   // the hangers gather to a small frame above the board, and two cables go on up to the roof
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) strut([sx * 9.6, y + hh + .3, sz * 9.6], [sx * 2.2, yS, sz * 2.2], .09, cSteel);
+      for (const sz of [-1, 1]) strut([-2.4, yS, sz * 2.2], [2.4, yS, sz * 2.2], .34, cSteel);
+      for (const sx of [-1, 1]) { strut([sx * 2.2, yS, -2.4], [sx * 2.2, yS, 2.4], .34, cSteel); strut([sx * 2.2, yS, 0], [sx * 2.2, ROOF_Y, 0], .16, cSteel); }
+      boxQ(-hw - .5, y + hh + .1, -hw - .5, hw + .5, y + hh + .75, hw + .5, lin(0x17191f));                                       // cap
+      const cGlow = lin(homeCol, 2.1), e = hw + .52;                                                                           // light lines round the cap and down the corners
+      if (SHOW) for (const sd of [-1, 1]) { boxQ(-e, y + hh + .3, sd * e - .04, e, y + hh + .5, sd * e + .04, cGlow); boxQ(sd * e - .04, y + hh + .3, -e, sd * e + .04, y + hh + .5, e, cGlow); }
+      if (SHOW) for (const sx of [-1, 1]) for (const sz of [-1, 1]) boxQ(sx * (hw + .05) - .13, y - hh + .1, sz * (hw + .05) - .13, sx * (hw + .05) + .13, y + hh - .1, sz * (hw + .05) + .13, cGlow);
       boardCanvas = document.createElement("canvas"); boardCanvas.width = 512; boardCanvas.height = 300;
       boardTex = new T3.CanvasTexture(boardCanvas); boardTex.colorSpace = T3.SRGBColorSpace; boardTex.anisotropy = 4;
       const scrMat = new T3.MeshBasicMaterial({ map: boardTex, color: new T3.Color(1.5, 1.5, 1.5) });
@@ -819,13 +905,15 @@ const R3A = (() => {
     grp.add(new T3.Mesh(geo, bowlMat));
     grp.add(ledMesh(ledWall, ledTexture(homeCol, 1024, 64, 2)));
     grp.add(ledMesh(ledFascia, ledTexture(homeCol, 2048, 64, 1), 1.5));
+    if (SHOW) grp.add(ledMesh(suites, suiteTexture(), .95));
     const hi = personGeo("hi"), mid = personGeo("mid"), lo = personGeo("lo"), ph = personGeo("photo");
     const matA = crowdMaterial(homeCol, false), matS = crowdMaterial(homeCol, true);
     for (const [key, base] of [["lower", hi], ["upper", lo]]) {
       const groups = new Map();
       for (const s of seats[key]) { if (!groups.has(s.group)) groups.set(s.group, []); groups.get(s.group).push(s); }
-      for (const [gk, list] of groups) grp.add(crowdMesh(key === "lower" ? (gk % 3 ? mid : hi) : base, matA, list));
+      for (const [gk, list] of groups) grp.add(crowdMesh(key === "lower" ? (gk % 3 ? (lightCrowd ? lo : mid) : hi) : base, matA, list));
     }
+    if (SHOW) phones(grp, seats.upper);
     for (let gk = 0; gk < 4; gk++) grp.add(crowdMesh(hi, matA, seats.court.filter(q => q.group === gk)));
     for (const sgn of [-1, 1]) grp.add(crowdMesh(ph, matS, seats.photo.filter(q => q.x * sgn > 0)));
     grp.traverse(o => { if (o.isMesh || o.isPoints) o.layers.set(MAIN_ONLY); });
@@ -883,7 +971,7 @@ const R3A = (() => {
   // ------------------------------------------------------------ scene setup
   const POST_VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
   const POST_FS = `
-    uniform sampler2D tDiffuse; uniform vec2 uPx; uniform float uExposure;
+    uniform sampler2D tDiffuse; uniform sampler2D tBloom; uniform sampler2D tBloom2; uniform vec2 uPx; uniform float uExposure; uniform float uBloom;
     #ifdef DOF
       uniform sampler2D tDepth; uniform float uNear; uniform float uFar; uniform float uFocus;
       float linD(vec2 uv) { float z = texture2D(tDepth, uv).x * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -913,6 +1001,7 @@ const R3A = (() => {
           c /= w;
         }
       #endif
+      c += (texture2D(tBloom, vUv).rgb * .55 + texture2D(tBloom2, vUv).rgb * .45) * uBloom;
       c = aces(c);
       // restrained grade: a slight S-curve, a touch of saturation, a soft vignette
       c = mix(c, c * c * (3. - 2. * c), .16);
@@ -923,12 +1012,39 @@ const R3A = (() => {
       c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
       gl_FragColor = vec4(c, 1.);
     }`;
+  // Bloom. bright: keep what is brighter than the lit floor, from a 4x4 block of pixels; blur: nine taps one way.
+  const BRIGHT_FS = `uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
+    vec3 tap(vec2 o) { vec3 c = min(texture2D(tSrc, vUv + o * uPx).rgb, vec3(6.)); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(.78, 1.5, l); }
+    void main() { gl_FragColor = vec4((tap(vec2(-1.)) + tap(vec2(1., -1.)) + tap(vec2(-1., 1.)) + tap(vec2(1.))) * .25, 1.); }`;
+  const BLUR_FS = `uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
+    void main() { vec3 c = texture2D(tSrc, vUv).rgb * .227; for (int i = 1; i < 5; i++) { float w = i == 1 ? .1946 : i == 2 ? .1216 : i == 3 ? .0541 : .0162; vec2 o = uDir * float(i) * 1.35; c += (texture2D(tSrc, vUv + o).rgb + texture2D(tSrc, vUv - o).rgb) * w; } gl_FragColor = vec4(c, 1.); }`;
+  let bloom = null;
+  function makeBloom(w, h) {
+    const t = (k) => new T3.WebGLRenderTarget(Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k)), { type: T3.HalfFloatType, depthBuffer: false });
+    const mat = (fs, u) => new T3.ShaderMaterial({ uniforms: { tSrc: { value: null }, ...u }, vertexShader: POST_VS, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: false });
+    bloom = { a: t(4), b: t(4), c: t(12), d: t(12), bright: mat(BRIGHT_FS, { uPx: { value: new T3.Vector2() } }), blur: mat(BLUR_FS, { uDir: { value: new T3.Vector2() } }) };
+    sizeBloom(w, h);
+  }
+  function sizeBloom(w, h) {
+    for (const [k, t] of [[4, bloom.a], [4, bloom.b], [12, bloom.c], [12, bloom.d]]) t.setSize(Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k)));
+    bloom.bright.uniforms.uPx.value.set(1 / w, 1 / h);
+  }
+  function runBloom() {
+    const pass = (m, src, dst) => { m.uniforms.tSrc.value = src.texture; fsq.material = m; renderer.setRenderTarget(dst); fsq.render(renderer); };
+    const { a, b, c, d, bright, blur } = bloom, dir = blur.uniforms.uDir.value;
+    pass(bright, rt, a);
+    dir.set(1 / a.width, 0); pass(blur, a, b); dir.set(0, 1 / a.height); pass(blur, b, a);
+    dir.set(1 / c.width, 0); pass(blur, a, c); dir.set(0, 1 / c.height); pass(blur, c, d);
+    renderer.setRenderTarget(null);
+  }
   function init(opts) {
     const home = opts.home, away = opts.away;
     homeInfo = home; awayInfo = away;
     WORDS = Object.assign({}, WORDS0, opts.words || {});   // HU edit: words option
     BOARD_Y = opts.boardHeight > 0 ? opts.boardHeight : 70;   // HU edit: boardHeight option (default: the original 70 ft)
     bannerKeep = opts.bannerKeep || null;   // HU edit: (side "far"|"near"|"left"|"right", k) -> hang that made-up banner? (default all 24)
+    SHOW = !!opts.show;   // the lit house: suites, light beams, phones in the upper deck, bloom, a glossier floor
+    lightCrowd = !!opts.lightCrowd;   // simpler figures from the sixth row up (phones)
     glCanvas = document.createElement("canvas"); glCanvas.width = opts.w; glCanvas.height = opts.h;
     renderer = new T3.WebGLRenderer({ canvas: glCanvas, antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(1); renderer.setSize(opts.w, opts.h, false);
@@ -990,7 +1106,7 @@ const R3A = (() => {
           vec3 Rw = vec3(-Vw.x, max(Vw.y, .02), -Vw.z);
           float fres = pow(1. - clamp(Vw.y, 0., 1.), 5.);
           float plank = dot(diffuseColor.rgb, vec3(.3333));
-          float kR = min(.07 + .8 * fres, .4) * (.82 + .9 * (plank - .3));
+          float kR = min(${SHOW ? '.105 + .95 * fres, .5' : '.07 + .8 * fres, .4'}) * (.82 + .9 * (plank - .3));
           // soft mirror image of players, hoops and LED boards (wider vertically, as on a finished floor)
           vec2 ruv = vReflUv.xy / vReflUv.w, rp = uReflPx * mix(1., 2., (1. - Vw.y) * (1. - Vw.y));   // softer toward grazing views
           vec4 m = texture2D(tReflect, ruv) * .2
@@ -1029,7 +1145,8 @@ const R3A = (() => {
     // (depth is resolved only on frames that use depth of field)
     rt = new T3.WebGLRenderTarget(opts.w, opts.h, { type: T3.HalfFloatType, samples: 4, depthTexture: new T3.DepthTexture(opts.w, opts.h) });
     rt.resolveDepthBuffer = false;
-    const mk = dof => new T3.ShaderMaterial({ uniforms: { tDiffuse: { value: rt.texture }, tDepth: { value: rt.depthTexture }, uPx: { value: new T3.Vector2(1 / opts.w, 1 / opts.h) },
+    makeBloom(opts.w, opts.h);
+    const mk = dof => new T3.ShaderMaterial({ uniforms: { tDiffuse: { value: rt.texture }, tBloom: { value: bloom.a.texture }, tBloom2: { value: bloom.d.texture }, uBloom: { value: SHOW ? .5 : 0 }, tDepth: { value: rt.depthTexture }, uPx: { value: new T3.Vector2(1 / opts.w, 1 / opts.h) },
       uExposure: { value: 1.0 }, uNear: { value: 1 }, uFar: { value: 700 }, uFocus: { value: 10 } }, vertexShader: POST_VS, fragmentShader: POST_FS, defines: dof ? { DOF: 1 } : {}, depthTest: false, depthWrite: false, toneMapped: false });
     post = mk(false); postDof = mk(true);
     fsq = new AD.FullScreenQuad(post);
@@ -1071,6 +1188,8 @@ const R3A = (() => {
         if (live.score) drawBoard({ score: live.score, clock: clk, period: typeof qName === "function" ? qName(live.q) : "Q" + live.q });
       }
     } else if (legacyBoard) drawBoard({ legacy: legacyBoard });
+    if (live && live.look) ball = { x: live.look[0] + 47, y: live.look[2] + 25 };   // without a game: what the crowd watches, in world feet
+    if (phoneMat) { phoneMat.uniforms.uTime.value = T; phoneMat.uniforms.uPx.value = rt.height / Math.tan(camera.fov * Math.PI / 360) / 2; }
     for (const m of crowdMats) {
       m.uniforms.uTime.value = T; m.uniforms.uExcite.value = cheer;
       if (ball) m.uniforms.uBall.value.set(ball.x - 47, ball.y - 25);
@@ -1085,7 +1204,7 @@ const R3A = (() => {
   function resize(w, h) {
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
     renderer.setSize(w, h, false);
-    rt.setSize(w, h);
+    rt.setSize(w, h); sizeBloom(w, h);
     const mw = Math.max(1, Math.round(w * .5)), mh = Math.max(1, Math.round(h * .5));
     reflector.getRenderTarget().setSize(mw, mh); reflPx.set(1 / mw, 1 / mh);
     post.uniforms.uPx.value.set(1 / w, 1 / h); postDof.uniforms.uPx.value.set(1 / w, 1 / h);
@@ -1105,6 +1224,7 @@ const R3A = (() => {
     for (const m of crowdMeshes) m.visible = frustum.intersectsBox(m.geometry.boundingBox);
     rt.resolveDepthBuffer = dof;
     renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+    if (SHOW) runBloom();
     fsq.material = dof ? postDof : post;
     if (dof) { postDof.uniforms.uNear.value = camera.near; postDof.uniforms.uFar.value = camera.far; postDof.uniforms.uFocus.value = dofFocus; }
     fsq.render(renderer);

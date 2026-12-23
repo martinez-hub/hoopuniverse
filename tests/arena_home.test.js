@@ -352,7 +352,7 @@ test('the scoreboard leaves out games that tipped off more than 3 hours ago', as
     await page.tick(100);
     assert.ok(page.texts.includes('SUNDAY'), page.texts.join(' | '));
     assert.ok(!page.texts.includes('TONIGHT'));
-    assert.ok(page.texts.some(t => t.startsWith('MIA 70% · NYK at MIA')));
+    assert.ok(page.texts.includes('MIA 70%') && page.texts.some(t => t.startsWith('NYK at MIA')));
     assert.ok(!page.texts.some(t => t.includes('LAL at BOS')));
   });
 });
@@ -390,11 +390,23 @@ for (const [name, state] of [['Back', null], ['Forward', { huSpot: 'floor' }]]) 
   });
 }
 
+test('the scoreboard gives up to four games a tall row each, and more games one line each', async () => {
+  const games = n => Array.from({ length: n }, (_, i) => ({ game_id: String(i), date: '2026-12-20', start: `2026-12-21T0${i}:00:00Z`, home: 'MIA', away: 'NYK', p_home: 0.6 + i / 100 }));
+  for (const [n, tall] of [[4, true], [5, false]]) {
+    await built({ files: { ...ARENA_FILES, 'latest.json': { teams: { 1: { abbr: 'MIA', color: '#98002e' } }, games: games(n) } }, now: '2026-12-20T15:00:00Z' }, async page => {
+      await page.tick(100);
+      assert.equal(page.texts.filter(t => /^MIA 6\d%$/.test(t)).length, tall ? n : 0);
+      assert.equal(page.texts.filter(t => /^MIA 6\d% · NYK at MIA/.test(t)).length, tall ? 0 : n);
+      assert.equal(page.logs.length, 0, JSON.stringify(page.logs));
+    });
+  }
+});
+
 test('a tip time that does not parse leaves the time off the scoreboard line', async () => {
   const latest = { teams: {}, games: [{ game_id: '2', date: '2026-12-20', start: 'TBD', home: 'MIA', away: 'NYK', p_home: 0.7 }] };
   await built({ files: { ...ARENA_FILES, 'latest.json': latest }, now: '2026-12-20T15:00:00Z' }, async page => {
     await page.tick(100);
-    assert.ok(page.texts.includes('MIA 70% · NYK at MIA'), page.texts.join(' | '));
+    assert.ok(page.texts.includes('MIA 70%') && page.texts.includes('NYK at MIA'), page.texts.join(' | '));
     assert.ok(!page.texts.some(t => t.includes('Invalid')));
   });
 });

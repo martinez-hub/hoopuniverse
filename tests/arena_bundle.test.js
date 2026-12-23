@@ -43,3 +43,13 @@ test('the arena assets stay within the 1.5 MB budget', () => {
   const total = readdirSync(dir).reduce((sum, f) => sum + statSync(new URL(f, dir)).size, 0);
   assert.ok(total <= 1.5 * 1024 * 1024, `site/assets/arena is ${total} bytes`);
 });
+
+test('the lit-house extras are drawn only for a page that asks for them (the Kobe page does not)', () => {
+  const core = read('arena-core.js');
+  for (const call of ['beams(grp, lampP)', 'phones(grp, seats.upper)', 'grp.add(ledMesh(suites', 'runBloom();']) {
+    const lines = core.split('\n').filter(l => l.includes(call) && !/function /.test(l));
+    assert.ok(lines.length === 1 && /\bif \(SHOW\)/.test(lines[0]), call);
+  }
+  assert.match(read('arena-home.js'), /show: true/);
+  assert.doesNotMatch(readFileSync(new URL('../site/projects/kobe/app.js', import.meta.url), 'utf8'), /show: true/);
+});

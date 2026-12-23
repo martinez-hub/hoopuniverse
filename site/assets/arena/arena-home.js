@@ -5,6 +5,7 @@
 // Any error puts the list back (data-arena="list") with one console.warn. home.js renders the list either way.
 import { etDate, nextSlate, validateProjects, fmtTip, getJSON, loadLatest, loadProjects } from '../lib.js';
 import { SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap, pressPoint } from './spots.js';
+import { createWarmup } from './warmup.js';
 
 const HERE = new URL('./', import.meta.url);        // assets/arena/
 const HU = { orange: '#c2410c', ink: '#1b1712', cream: '#f2ece1', ball: '#e8590c' };
@@ -34,7 +35,7 @@ const WNBA_Y = 52;      // centre of the WNBA banner (12 x 18 ft) over the right
 // The retired jerseys (two, 6 x 8.25 ft) hang over the far right of the court: right of the scoreboard and below the
 // champion banners as seen from the overview. At 390 px their glow is in frame, and the 24 runs off the right edge, as
 // the champion banners do. Turned 15 degrees towards the overview.
-const JERSEYS = { c: [28, 54, -30], rotY: -0.26, w: 6, h: 8.25, gap: 1.4 };
+const JERSEYS = { c: [28, 51.5, -30], rotY: -0.26, w: 6, h: 8.25, gap: 1.4 };
 const SPOTS3D = {
   jumbotron: { pos: [0, 41, 50], target: [0, BOARD_Y - 2, 0], fov: 38, glow: [0, BOARD_Y - 14, 0], size: 8, pick: [[0, BOARD_Y - 1, 0], [25, 18, 25]] },
   // floor: from over the left half, so the scoreboard stays out of frame
@@ -46,7 +47,7 @@ const SPOTS3D = {
   'center-court': { pos: [0, 30, 36], target: [0, 0, 0], fov: 38, glow: [0, 3, 0], size: 7, pick: [[0, 1, 0], [13, 2, 13]] },
   tunnel: { pos: [-23, 16, -8], target: [-23, 6, -46], fov: 38, glow: [-23, 6, -46], size: 6, pick: [[-23, 5, -45], [10, 10, 6]] },
   // jerseys: from in front of them, right of the scoreboard so it stays out of the way
-  jerseys: { pos: [20.3, 46, -1], target: JERSEYS.c, fov: 38, glow: [28, 47.4, -30], size: 6, pick: [JERSEYS.c, [15, 9, 5]] },
+  jerseys: { pos: [21.4, 49, -5], target: JERSEYS.c, fov: 38, glow: [28, 44.9, -30], size: 6, pick: [JERSEYS.c, [15, 9, 5]] },
 };
 // The 24 made-up banners round the back walls, thinned to 6 (ends and near side; the far side has the champions).
 const BANNER_SLOTS = { left: [1, 2], right: [1, 2], near: [2, 5], far: [] };
@@ -220,29 +221,53 @@ function heatPainter(floor, through) {
 
 function boardCanvas() { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 600; return cv; }
 
-// The jumbotron: the next slate's picks from boardLines(), or a short message.
+// The jumbotron: the next slate's picks from boardLines(), or a short message. Up to four games get a tall row each, with the
+// favourite's chance as a bar in its colours; more games share the screen as plain lines.
 function drawBoard(info, note, more) {
-  const cv = A.board, g = cv.getContext('2d'), W = cv.width, H = cv.height;
-  g.fillStyle = '#040406'; g.fillRect(0, 0, W, H);
-  g.fillStyle = HU.orange; g.fillRect(0, 0, W, 100);
+  const cv = A.board, g = cv.getContext('2d'), W = cv.width, H = cv.height, top = 92, foot = 62, n = info.lines.length;
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#10131b'); bg.addColorStop(1, '#05060a');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = HU.orange; g.fillRect(0, 0, W, top);
+  g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(0, top - 6, W, 6);
   g.textBaseline = 'middle'; g.textAlign = 'left';
-  g.fillStyle = '#fff'; fitFont(g, info.title, 800, 60, FONT, W * 0.6); g.fillText(info.title, 48, 52);
-  g.textAlign = 'right'; g.font = `700 26px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText("FAVOURITE'S WIN CHANCE", W - 48, 52);
+  g.fillStyle = '#fff'; fitFont(g, info.title, 800, 58, FONT, W * 0.6); g.fillText(info.title, 44, 46);
+  g.textAlign = 'right'; g.font = `700 26px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.9)'; g.fillText("FAVOURITE'S WIN CHANCE", W - 44, 46);
   g.textAlign = 'left';
-  if (info.lines.length) {   // large, so the lines read as text from the overview too
-    const step = Math.min(62, (H - 100 - 80) / info.lines.length);
+  if (n && n <= 4 && info.games) {
+    const step = (H - top - foot) / n, big = Math.min(74, step * 0.4);
+    info.games.forEach((b, i) => {
+      const y = top + step * i, x = 44, w = W - 88, bar = Math.min(22, step * 0.14), yb = y + step * 0.76;
+      if (i) { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x, y, w, 2); }
+      g.fillStyle = '#fff'; fitFont(g, info.lines[i].split(' · ')[0], 800, big, FONT, w * 0.52); g.textAlign = 'left'; g.fillText(info.lines[i].split(' · ')[0], x, y + step * 0.42);
+      g.fillStyle = '#c9ced8'; fitFont(g, info.lines[i].split(' · ')[1], 700, Math.min(40, big * 0.62), FONT, w * 0.46); g.textAlign = 'right'; g.fillText(info.lines[i].split(' · ')[1], x + w, y + step * 0.42);
+      if (b.prob == null) return;
+      g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x, yb - bar / 2, w, bar);
+      g.fillStyle = b.color; g.fillRect(x, yb - bar / 2, w * b.prob, bar);
+      g.fillStyle = '#fff'; g.fillRect(x + w * b.prob - 3, yb - bar / 2 - 5, 6, bar + 10);
+    });
+  } else if (n) {   // large, so the lines read as text from the overview too
+    const step = Math.min(62, (H - top - foot) / n);
     info.lines.forEach((ln, i) => {
-      g.fillStyle = i % 2 ? '#d9dce2' : '#ffffff';
-      fitFont(g, ln, 700, Math.min(48, step * 0.8), MONO, W - 96);
-      g.fillText(ln, 48, 100 + step * (i + 0.6));
+      if (i % 2) { g.fillStyle = 'rgba(255,255,255,.055)'; g.fillRect(0, top + step * i, W, step); }
+      g.fillStyle = '#ffffff';
+      fitFont(g, ln, 700, Math.min(48, step * 0.8), MONO, W - 88);
+      g.fillText(ln, 44, top + step * (i + 0.54));
     });
   } else {
     g.textAlign = 'center'; g.fillStyle = '#ffb432';
     fitFont(g, note, 700, 44, FONT, W - 96); g.fillText(note, W / 2, H / 2);
   }
-  g.fillStyle = '#9aa0a8'; g.textAlign = 'center'; g.font = `600 24px ${FONT}`;
-  g.fillText(`TIMES ET${more ? ` · +${more} MORE ON THE PREDICTIONS PAGE` : ''} · FOR FUN, NOT BETTING ADVICE`, W / 2, H - 38, W - 60);
+  g.fillStyle = '#aab0ba'; g.textAlign = 'center'; g.font = `600 24px ${FONT}`;
+  g.fillText(`TIMES ET${more ? ` · +${more} MORE ON THE PREDICTIONS PAGE` : ''} · FOR FUN, NOT BETTING ADVICE`, W / 2, H - 28, W - 60);
   A.boardTex.needsUpdate = true;
+}
+
+// A team colour bright enough to read as a bar on the dark screen.
+function onScreen(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return HU.ball;
+  const c = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)), light = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], k = light < 80 ? (80 - light) / (255 - light) : 0;
+  return `rgb(${c.map(v => Math.round(v + (255 - v) * k)).join(',')})`;
 }
 
 async function loadPicks() {
@@ -252,6 +277,8 @@ async function loadPicks() {
     const now = new Date(), today = etDate(now);
     const slate = nextSlate(latest, today, now.getTime());
     const info = boardLines(slate, BOARD_GAMES, { fmtTime, today });
+    const teams = Object.values((latest && latest.teams) || {}), colour = ab => onScreen((teams.find(t => t && t.abbr === ab) || {}).color);
+    info.games = slate.games.slice(0, info.lines.length).map(g => ({ prob: g.prob, color: colour(g.fav) }));
     if (A) drawBoard(info, 'NEW PICKS AFTER THE MORNING UPDATE', Math.max(0, slate.games.length - info.lines.length));
   } catch (e) {
     if (A) drawBoard({ title: 'PICKS', lines: [] }, 'SEE THE PREDICTIONS PAGE', 0);   // the list below says what failed
@@ -268,6 +295,12 @@ function bannerCanvas(w, h, bg, trim, lines) {
   for (const [text, weight, px, colour, y] of lines) {
     g.fillStyle = colour; fitFont(g, text, weight, px, FONT, w - 36); g.fillText(text, w / 2, y);
   }
+  g.globalCompositeOperation = 'source-atop';   // soft folds, so it reads as cloth under the lights
+  const fold = g.createLinearGradient(0, 0, w, 0);
+  [.16, 0, .1, 0, .13, 0, .18].forEach((a, i) => fold.addColorStop(i / 6, `rgba(0,0,0,${a})`));
+  g.fillStyle = fold; g.fillRect(0, 0, w, h);
+  const drop = g.createLinearGradient(0, 0, 0, h); drop.addColorStop(0, 'rgba(255,240,215,.13)'); drop.addColorStop(0.35, 'rgba(255,240,215,0)'); drop.addColorStop(1, 'rgba(0,0,0,.2)');
+  g.fillStyle = drop; g.fillRect(0, 0, w, h);
   g.globalCompositeOperation = 'destination-out';
   g.beginPath(); g.moveTo(0, h); g.lineTo(w / 2, h - 40); g.lineTo(w, h); g.closePath(); g.fill();
   return cv;
@@ -335,7 +368,7 @@ function build(projects, data, motion) {
     w: size.w * size.pr, h: size.h * size.pr,
     home: { color: HU.orange, abbr: 'HU' }, away: { color: HU.ink, abbr: 'HU' },
     words: WORDS, floorPaint: has('floor') ? heatPainter(data.floor, through.shots_through) : null,
-    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k), boardHeight: BOARD_Y,
+    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k), boardHeight: BOARD_Y, show: true, lightCrowd: innerWidth < 600,
   });
   R3A.updateNets(() => ({}));   // the nets are shaped only by updateNets: give them their rest shape once
   const camera = R3A.camera, scene = R3A.scene, canvas = R3A.canvas;
@@ -357,15 +390,18 @@ function build(projects, data, motion) {
   const addBox = (sx, sy, sz, pos) => { const m = new T3.Mesh(new T3.BoxGeometry(sx, sy, sz), dark); m.position.set(...pos); m.layers.set(MAIN_ONLY); scene.add(m); return m; };
   // rafters: the recent champions, newest at the left as seen from the court
   if (has('rafters') && data.banners && data.banners.length) {
-    const n = data.banners.length, pitch = 10;
+    const n = data.banners.length, pitch = 9.4, half = Math.ceil(n / 2), gap = 11;   // half on each side of the scoreboard's cables
+    const x = k => (k < half ? -gap - (half - 1 - k) * pitch - 4 : gap + (k - half) * pitch + 4);
     data.banners.forEach((b, k) => {
-      const cv = bannerCanvas(256, 448, HU.ink, HU.orange, [['NBA CHAMPIONS', 700, 22, HU.orange, 70], [b.season, 800, 58, HU.cream, 170],
-        [String(b.team).toUpperCase(), 800, 44, HU.cream, 250]]);
-      addFlat(cv, 8, 14, [(k - (n - 1) / 2) * pitch, RAFTERS_Y, -48], 0);
+      const cv = bannerCanvas(256, 448, '#1d1813', HU.orange, [['NBA CHAMPIONS', 700, 24, '#ff8a4c', 70], [b.season, 800, 58, '#fff6e6', 170],
+        [String(b.team).toUpperCase(), 800, 46, '#fff6e6', 250]]);
+      addFlat(cv, 8, 14, [x(k), RAFTERS_Y, -48], 0, 0.95);
     });
     const bar = RAFTERS_Y + 7.2;
-    addBox(n * pitch + 2, 0.4, 0.4, [0, bar, -48]);
-    for (const x of [-(n * pitch) / 2, (n * pitch) / 2]) addBox(0.15, ROOF_Y - bar, 0.15, [x, (ROOF_Y + bar) / 2, -48]);
+    for (const [a, b] of [[x(0) - 5, x(half - 1) + 5], [x(half) - 5, x(n - 1) + 5]]) {
+      addBox(b - a, 0.3, 0.3, [(a + b) / 2, bar, -48]);
+      for (const at of [a + 0.5, b - 0.5]) addBox(0.1, ROOF_Y - bar, 0.1, [at, (ROOF_Y + bar) / 2, -48]);
+    }
   }
   // scorer's table: a draft board facing the court
   if (has('scorers-table')) {
@@ -412,17 +448,17 @@ function build(projects, data, motion) {
     });
     const bar = addBox(2 * J.w + J.gap + 1.2, 0.35, 0.35, [J.c[0], top + 0.25, J.c[2]]);
     bar.rotation.y = J.rotY;
-    for (const s of [-1, 1]) {   // two hangers from the bar's ends up to the roof
+    for (const s of [-1, 1]) {   // two thin hangers from the bar's ends up to the roof
       const x = J.c[0] + ax[0] * s * (J.w + J.gap / 2), z = J.c[2] + ax[2] * s * (J.w + J.gap / 2);
-      addBox(0.12, ROOF_Y - top, 0.12, [x, (ROOF_Y + top) / 2, z]);
+      addBox(0.06, ROOF_Y - top, 0.06, [x, (ROOF_Y + top) / 2, z]);
     }
   }
   // spots: a pulsing ring marker (main camera only) and an invisible pick box (layer 0, which the raycaster tests)
   const glowTex = (() => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128;
     const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.12, 'rgba(255,255,255,.55)'); gr.addColorStop(0.2, 'rgba(255,255,255,.08)');
-    gr.addColorStop(0.42, 'rgba(255,255,255,.2)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(0.58, 'rgba(255,255,255,.25)');
+    gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.13, 'rgba(255,255,255,.9)'); gr.addColorStop(0.18, 'rgba(255,255,255,.1)');
+    gr.addColorStop(0.44, 'rgba(255,255,255,.1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.85)'); gr.addColorStop(0.57, 'rgba(255,255,255,.85)'); gr.addColorStop(0.63, 'rgba(255,255,255,.12)');
     gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     return new T3.CanvasTexture(cv);
@@ -430,13 +466,14 @@ function build(projects, data, motion) {
   const pickMat = new T3.MeshBasicMaterial();
   spots.forEach((s, i) => {
     const d = SPOTS3D[s.spot];
-    const glow = new T3.Sprite(new T3.SpriteMaterial({ map: glowTex, color: new T3.Color(3.6, 1.8, 0.6), blending: T3.AdditiveBlending, depthWrite: false, transparent: true }));
+    const glow = new T3.Sprite(new T3.SpriteMaterial({ map: glowTex, color: new T3.Color(1.5, 0.82, 0.36), blending: T3.AdditiveBlending, depthWrite: false, transparent: true }));
     glow.position.set(...d.glow); glow.scale.setScalar(d.size); glow.layers.set(MAIN_ONLY); glow.userData = { spot: s.spot, base: d.size, phase: i * 0.9 };
     scene.add(glow); A.glows.push(glow);
     const pick = new T3.Mesh(new T3.BoxGeometry(...d.pick[1]), pickMat);
     pick.position.set(...d.pick[0]); pick.visible = false; pick.userData.spot = s.spot;
     scene.add(pick); A.picks.push(pick);
   });
+  A.warmup = createWarmup({ T3, scene, make: (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; }, light: innerWidth < 600 });
   // camera and controls. Zoom is off so the mouse wheel and vertical swipes still scroll the page down to the list;
   // a tap on a spot is the way in.
   const start = presetFor(null);
@@ -791,7 +828,10 @@ function loop(now) {
     gs.scale.setScalar(size * (lit ? 1.15 : open ? 0.7 : 1) * (0.88 + 0.18 * pulse));
     gs.material.opacity = lit ? 1 : open ? 0.35 : 0.55 + 0.45 * pulse;
   }
-  R3A.frame(A.motion ? t : 0, 0);   // the LED ribbons and the crowd move with the time: still under reduced motion
+  // the ribbons, the crowd and the warm-up move with the time: still under reduced motion
+  const show = A.motion ? t : 0, hoop = A.warmup.update(show);
+  R3A.updateNets(right => (right ? hoop : {}));
+  R3A.frame(show, hoop.swish != null ? 0.17 * Math.exp(-hoop.swish / 0.9) : 0, { look: hoop.air || [41.75, 8, 0] });   // a make draws some applause
   R3A.render();
   if (!A.readyAt) {
     A.readyAt = now;

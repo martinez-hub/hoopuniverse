@@ -149,7 +149,7 @@ export function crowdFigures(asset) {
   const fans = { rig: asset.rig, B: asset.B, joints: asset.fans, sizes: asset.fans.map(measure) }, mk = asset.fanMarks, look = [0, 3.6, 30];
   const lap = (x, z) => ({ at: [x, 2.13, z], palm: [0, -1, 0.05], fing: [-0.25, -0.1, 1], curl: 0.5, pole: [0.9, -0.6, -0.8] }), left = h => ({ ...h, at: flip(h.at), palm: flip(h.palm), fing: flip(h.fing), pole: flip(h.pole) });
   const seat = [{ up: 1.66, lean: -0.1, bow: 0.12, hands: [lap(0.42, 0.95), left(lap(0.42, 0.95))], feet: [[0.42, 0, 1.2, 0, 0.2], [-0.42, 0, 1.12, 0, 0.2]] }, { up: 1.62, lean: -0.05, bow: 0.12, hands: [lap(0.16, 0.8), left(lap(0.2, 0.74))], feet: [[0.24, 0, 1.12, 0, 0.05], [-0.24, 0, 1.12, 0, 0.05]] }];
-  const cam = { at: [0.34, 2.42, 0.80], palm: [-0.7, 0.4, -0.5], fing: [-0.2, 0.6, 0.7], curl: 0.9, pole: [0.8, -1, -0.2] }, floor = { up: 0.45, lean: 0.16, bow: 0.12, hands: [cam, left(cam)], feet: [[0.46, 0, 1.25, 0, 0.25], [-0.46, 0, 1.12, 0, 0.25]] };   // knees up, camera to the eye
+  const cam = { at: [0.34, 2.42, 0.80], palm: [-0.7, 0.4, -0.5], fing: [-0.2, 0.6, 0.7], curl: 0.9, pole: [0.8, -1, -0.2] }, floor = { up: 0.56, lean: 0.10, bow: 0.12, hands: [cam, left(cam)], feet: [[0.46, 0, 1.42, 0, 0.25], [-0.46, 0, 1.3, 0, 0.25]] };   // knees up, camera to the eye
   const bent = (part, b, pose) => {
     const st = solve(fans, b, { x: 0, z: 0, yaw: 0, look, ...pose, hip: 0 }), P = part.pos[b], pos = new Float32Array(P.length), nrm = new Float32Array(P.length), N0 = b ? partNormals(part, b) : Float32Array.from(part.nrm, v => v / 127), m = st.m;
     for (let i = 0; i < part.n; i++) for (let k = 0; k < 4; k++) { const w = part.wt[4 * i + k] / 255; if (!w) continue; const o = part.bone[4 * i + k] * 16, [x, y, z] = P.subarray(3 * i, 3 * i + 3), [a, c, d] = N0.subarray(3 * i, 3 * i + 3);
@@ -164,9 +164,9 @@ export function crowdFigures(asset) {
     }
     return { pos: A.pos, nrm: A.nrm, posB: B.pos, nrmB: B.nrm, body, part: kind, idx: part.idx };
   };
-  const at = seat.map((p, b) => bent(asset.parts.crowd_lo, b, p).st), eyes = at.map((s, b) => { const o = asset.B.head * 16, e = mk.eyes[b], m = s.m; return [0, 1, 2].map(k => m[o + k] * e[0] + m[o + 4 + k] * e[1] + m[o + 8 + k] * e[2] + m[o + 12 + k]); });
-  return { hi: make('crowd_hi', seat), mid: make('crowd_mid', seat), lo: make('crowd_lo', seat), photo: make('crowd_hi', [floor, floor]), photoLo: make('crowd_mid', [floor, floor]),
-    shoulder: at.map(s => s.pts.shoulder_l), elbow: at.map(s => s.pts.elbow_l), neck: at.map(s => s.pts.head), eyes, waist: mk.waist, ankle: mk.ankle };
+  const points = poses => { const at = poses.map((p, b) => bent(asset.parts.crowd_lo, b, p).st), o = asset.B.head * 16;
+    return { shoulder: at.map(s => s.pts.shoulder_l), elbow: at.map(s => s.pts.elbow_l), neck: at.map(s => s.pts.head), eyes: at.map(({ m }, b) => [0, 1, 2].map(k => m[o + k] * mk.eyes[b][0] + m[o + 4 + k] * mk.eyes[b][1] + m[o + 8 + k] * mk.eyes[b][2] + m[o + 12 + k])) }; };
+  return { hi: make('crowd_hi', seat), mid: make('crowd_mid', seat), lo: make('crowd_lo', seat), photo: make('crowd_hi', [floor, floor]), photoLo: make('crowd_mid', [floor, floor]), at: points(seat), atFloor: points([floor, floor]), waist: mk.waist, ankle: mk.ankle };
 }
 
 // ------------------------------------------------------------------ meshes
@@ -199,12 +199,12 @@ const VERT_HEAD = `attribute vec3 rest; attribute vec3 info; varying vec3 vRest;
 const VERT_BODY = `vRest = rest; vRestN = objectNormal0; vInfo = info.yz; vKind = int(info.x + .5);`;
 const FRAG_HEAD = `
   varying vec3 vRest; varying vec3 vRestN; varying vec2 vInfo; flat varying int vKind;
-  uniform vec3 uCol[9]; uniform float uCurl; uniform vec4 uMark; uniform vec4 uMark2; uniform vec3 uEye[2]; uniform vec3 uArm[3]; uniform sampler2D uFace; uniform sampler2D uNum; uniform vec4 uLook; uniform vec4 uGear;
+  uniform vec3 uCol[9]; uniform float uCurl; uniform vec4 uMark; uniform vec4 uMark2; uniform vec3 uEye[2]; uniform vec3 uArm[3]; uniform sampler2D uFace; uniform sampler2D uNum; uniform vec4 uLook; uniform vec3 uGear;
   float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
   float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
     return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
   float gRough = .8, gBump = 0.;
-  // uMark: waist, shorts hem, sock top, hip; uMark2: neck, shoulder x, knee, head axis z; uLook: beard, brows, stripe, number cell; uGear: headband, right sleeve, left sleeve, knee sleeve
+  // uMark: waist, shorts hem, sock top, hip; uMark2: neck, shoulder x, knee, head axis z; uLook: beard, brows, stripe, number cell; uGear: right sleeve, left sleeve, knee sleeve
   vec3 person() {
     vec3 p = vRest, col; float ao = vInfo.x, ex = vInfo.y;
     if (vKind == 0) {
@@ -215,19 +215,19 @@ const FRAG_HEAD = `
         col = mix(col, uCol[2] * 1.15, m.g * uLook.x); col = mix(col, uCol[2], m.r * uLook.y);
         gRough = mix(.5, .8, max(m.g * uLook.x, m.r));
       }
-      vec3 q = vec3(abs(p.x), p.yz); float on = p.x > 0. ? uGear.z : uGear.y;
+      vec3 q = vec3(abs(p.x), p.yz); float on = p.x > 0. ? uGear.y : uGear.x;
       if (on > .1 && q.x > uMark2.y + .12) {                // how far from the shoulder (0) past the elbow (1) to the wrist (2)
         vec3 up = uArm[1] - uArm[0], fo = uArm[2] - uArm[1]; float u = dot(q - uArm[0], up) / dot(up, up), f = dot(q - uArm[1], fo) / dot(fo, fo), along = f > 0. ? 1. + f : min(u, 1.);
         if (on > .5 ? along > .42 && along < 1.93 : along > 1.74 && along < 1.95) { col = on > .5 ? uCol[8] : uCol[3]; gRough = .88; }
       }
-      if (p.y < uMark2.z + .32 && p.y > uMark2.z - .42 && (p.x > 0. ? uGear.w > .5 : uGear.w > 1.5)) { col = uCol[8]; gRough = .85; }
+      if (p.y < uMark2.z + .32 && p.y > uMark2.z - .42 && (p.x > 0. ? uGear.z > .5 : uGear.z > 1.5)) { col = uCol[8]; gRough = .85; }
       col *= mix(vec3(.42, .30, .26), vec3(1.), smoothstep(.0, .75, ao));
     } else if (vKind == 1) {
       vec3 c = p.x > 0. ? uEye[0] : uEye[1]; float r = length((p - c).xy);
       col = r < .0125 ? vec3(.012) : r < .027 ? mix(vec3(.16, .085, .04), vec3(.05, .026, .015), smoothstep(.018, .027, r)) : vec3(.72, .69, .66); gRough = .12; col *= mix(.45, 1., smoothstep(.1, .6, ao));
     } else if (vKind == 2) {
       if (ex < 2.2 * n3(p * 95.) * n3(p * 41.)) discard;
-      float close = smoothstep(.016, .005, fwidth(p.y)), g = mix(.5, n3(p * vec3(70., 60., 70.)), close); col = uCol[2] * (.8 + .4 * g); gRough = .78; gBump = (g + .6 * n3(p * 130.) * close) * uCurl;
+      float close = smoothstep(.016, .005, fwidth(p.y)), g = mix(.5, n3(p * vec3(70., 60., 70.)), close); col = uCol[2] * (1. + (g - .5) * mix(.4, .16, smoothstep(.05, .2, uCol[2].g))); gRough = .78; gBump = (g + .6 * n3(p * 130.) * close) * uCurl;
     } else if (vKind == 3 || vKind == 7) {
       col = uCol[3]; gRough = .86;
       if (vKind == 3) {
@@ -242,7 +242,7 @@ const FRAG_HEAD = `
       col = uCol[4]; gRough = .84; float a = atan(abs(p.x) - .42, p.z);
       if (vKind == 4) { if (p.y > uMark.x - .1) col = uCol[5]; float s = abs(abs(p.x) - .42) > 0. ? a : 0.; col = mix(col, uCol[5], uLook.z * smoothstep(.03, .02, abs(s - 1.5708) * .4 - .05) * step(p.y, uMark.x - .1)); if (p.y < uMark.y + .035) col = mix(col, uCol[5], uLook.z); }
       float fall = smoothstep(uMark.w + .1, uMark.y, p.y); gBump = (.6 * sin(a * 8. + p.x * 3. + 3. * n3(vec3(a * 2., p.y * 1.6, 3.))) * fall + .8 * n3(vec3(p.x * 5., p.y * 4., p.z * 5.))) * .05;
-      if (vKind == 4 && p.y > uMark.x - .12) gBump = 0.;
+      if (vKind == 4) gBump *= smoothstep(uMark.x - .11, uMark.x - .3, p.y);
       col *= mix(.4, 1., smoothstep(.0, .7, ao));
     } else if (vKind == 5) { col = uCol[6] * (.93 + .07 * sin(atan(p.x - sign(p.x) * .7, p.z) * 40.)); gRough = .92; col *= mix(.5, 1., smoothstep(.0, .6, ao)); }
     else if (vKind == 9) { col = uCol[3]; gRough = .92; }
@@ -258,30 +258,25 @@ const FRAG_HEAD = `
     return col;
   }`;
 
-// Draws one shape in one colour with a soft edge: three box blurs of its opacity (canvas filters are missing in Safari).
-function soft(make, g, W, H, colour, r, how, draw) {
-  const cv = make(W, H), c = cv.getContext('2d'); c.fillStyle = c.strokeStyle = '#fff'; c.lineCap = c.lineJoin = 'round'; draw(c);
-  const im = c.getImageData(0, 0, W, H), d = im.data; let a = new Float32Array(W * H), b = new Float32Array(W * H); for (let i = 0; i < a.length; i++) a[i] = d[4 * i + 3];
-  const pass = (src, dst, n, m, sn, sm) => { for (let q = 0; q < m; q++) { let sum = 0; for (let k = -r; k <= r; k++) sum += src[q * sm + Math.min(n - 1, Math.max(0, k)) * sn]; for (let p = 0; p < n; p++) { dst[q * sm + p * sn] = sum / (2 * r + 1); sum += src[q * sm + Math.min(n - 1, p + r + 1) * sn] - src[q * sm + Math.max(0, p - r) * sn]; } } };
-  for (let k = 0; k < 3; k++) { pass(a, b, W, H, 1, W); pass(b, a, H, W, W, 1); }
-  for (let i = 0; i < a.length; i++) { d[4 * i] = colour[0]; d[4 * i + 1] = colour[1]; d[4 * i + 2] = colour[2]; d[4 * i + 3] = a[i]; }
-  c.putImageData(im, 0, 0); g.globalCompositeOperation = how; g.drawImage(cv, 0, 0);
+// Draws one shape with a soft edge: the shape itself is off the canvas and only its blurred shadow falls on it (Safari has no canvas filters).
+function soft(g, W, colour, blur, how, draw) {
+  g.save(); g.globalCompositeOperation = how; g.shadowColor = colour; g.shadowBlur = blur; g.shadowOffsetX = 2 * W; g.translate(-2 * W, 0); g.fillStyle = g.strokeStyle = '#000'; g.lineCap = g.lineJoin = 'round'; draw(g); g.restore();
 }
 function faceMap(make, mk) {   // r: brows and lashes, g: beard, b: lips; across: angle round the head over 3.6 rad, up: 1.2 ft from just under the neck joint
-  const W = 512, H = 256, cv = make(W, H), g = cv.getContext('2d'), zc = mk.neck[2] + 0.12, put = (colour, r, how, draw) => soft(make, g, W, H, colour, r, how, draw);
+  const W = 512, H = 256, cv = make(W, H), g = cv.getContext('2d'), zc = mk.neck[2] + 0.12, put = (colour, blur, how, draw) => soft(g, W, colour, blur, how, draw);
   const U = (x, z) => (0.5 + Math.atan2(x, z - zc) / 3.6) * W, V = y => (1 - (y - mk.neck[1] + 0.1) / 1.2) * H, ft = H / 1.2;
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   const [l0, l1] = mk.lips, my = (l0[1] + l1[1]) / 2 + 0.002, mz = l1[2] - 0.02, mx = l1[0], E = mk.eyes[0][1];
   // beard: from the sideburns along the jaw to the chin, a moustache, clear of the mouth
   const upper = [[0.30, 0.07, E - 0.03], [0.285, 0.2, my + 0.04], [0.22, 0.36, my - 0.03], [0.13, 0.46, my + 0.0], [0.10, 0.48, my + 0.075], [0, 0.5, my + 0.09]], lower = [[0.32, 0.0, E - 0.03], [0.32, 0.05, my + 0.02], [0.27, 0.2, my - 0.09], [0.17, 0.36, my - 0.165], [0, 0.44, my - 0.185]];
-  put([0, 255, 0], 4, 'lighter', c => { c.beginPath(); [...upper, ...[...upper].reverse().map(([x, z, y]) => [-x, z, y]), ...lower.map(([x, z, y]) => [-x, z, y]), ...[...lower].reverse()].forEach(([x, z, y], n) => c[n ? 'lineTo' : 'moveTo'](U(x, z), V(y))); c.fill(); });
-  put([0, 0, 0], 2, 'source-over', c => { c.beginPath(); c.ellipse(U(0, mz), V(my), (U(mx, mz) - U(0, mz)) * 1.12, 0.052 * ft, 0, 0, 7); c.fill(); });
-  put([0, 0, 255], 1, 'lighter', c => { const x0 = U(-mx, mz - 0.05), x1 = U(mx, mz - 0.05); c.beginPath(); c.moveTo(x0, V(my)); c.quadraticCurveTo(U(-0.03, mz), V(l1[1] + 0.006), U(0, mz), V(l1[1] - 0.004)); c.quadraticCurveTo(U(0.03, mz), V(l1[1] + 0.006), x1, V(my)); c.quadraticCurveTo(U(0, mz), V(l0[1] - 0.012), x0, V(my)); c.fill(); });
+  put('#0f0', 14, 'lighter', c => { c.beginPath(); [...upper, ...[...upper].reverse().map(([x, z, y]) => [-x, z, y]), ...lower.map(([x, z, y]) => [-x, z, y]), ...[...lower].reverse()].forEach(([x, z, y], n) => c[n ? 'lineTo' : 'moveTo'](U(x, z), V(y))); c.fill(); });
+  put('#000', 7, 'source-over', c => { c.beginPath(); c.ellipse(U(0, mz), V(my), (U(mx, mz) - U(0, mz)) * 1.12, 0.052 * ft, 0, 0, 7); c.fill(); });
+  put('#00f', 4, 'lighter', c => { const x0 = U(-mx, mz - 0.05), x1 = U(mx, mz - 0.05); c.beginPath(); c.moveTo(x0, V(my)); c.quadraticCurveTo(U(-0.03, mz), V(l1[1] + 0.006), U(0, mz), V(l1[1] - 0.004)); c.quadraticCurveTo(U(0.03, mz), V(l1[1] + 0.006), x1, V(my)); c.quadraticCurveTo(U(0, mz), V(l0[1] - 0.012), x0, V(my)); c.fill(); });
   for (const e of mk.eyes) {
     const s = Math.sign(e[0]), ex = Math.abs(e[0]), z = e[2] + 0.05, at = (dx, dy) => [U(s * (ex + dx), z - Math.max(0, dx) * 0.6), V(e[1] + dy)];
     const rise = t => 0.072 + 0.030 * Math.sin(t * 2.5) - 0.010 * t, wide = t => 0.017 * (1 - 0.75 * t) * Math.min(1, 0.55 + 3 * t), along = t => -0.066 + 0.158 * t;
-    put([220, 0, 0], 1, 'lighter', c => { c.beginPath(); for (let i = 0; i <= 12; i++) c[i ? 'lineTo' : 'moveTo'](...at(along(i / 12), rise(i / 12) + wide(i / 12))); for (let i = 12; i >= 0; i--) c.lineTo(...at(along(i / 12), rise(i / 12) - wide(i / 12))); c.fill(); });
-    put([190, 0, 0], 1, 'lighter', c => { c.lineWidth = 0.011 * ft; c.beginPath(); c.moveTo(...at(-0.052, -0.004)); c.quadraticCurveTo(...at(0, 0.055), ...at(0.055, 0.004)); c.stroke(); });
+    put('#dc0000', 3.5, 'lighter', c => { c.beginPath(); for (let i = 0; i <= 12; i++) c[i ? 'lineTo' : 'moveTo'](...at(along(i / 12), rise(i / 12) + wide(i / 12))); for (let i = 12; i >= 0; i--) c.lineTo(...at(along(i / 12), rise(i / 12) - wide(i / 12))); c.fill(); });
+    put('#be0000', 2.5, 'lighter', c => { c.lineWidth = 0.011 * ft; c.beginPath(); c.moveTo(...at(-0.052, -0.004)); c.quadraticCurveTo(...at(0, 0.055), ...at(0.055, 0.004)); c.stroke(); });
   }
   return cv;
 }
@@ -309,8 +304,8 @@ export function createPeople({ T3, scene, make, asset, cast, mirror = true }) {
     g.setAttribute('position', new T3.BufferAttribute(flat(P, Float32Array, 3), 3)); g.setAttribute('rest', new T3.BufferAttribute(flat(R, Float32Array, 3), 3)); g.setAttribute('normal', new T3.BufferAttribute(flat(Nn, Float32Array, 3), 3));
     g.setAttribute('skinIndex', new T3.BufferAttribute(flat(SI, Uint8Array, 4), 4)); g.setAttribute('skinWeight', new T3.BufferAttribute(flat(SW, Uint8Array, 4), 4, true)); g.setAttribute('info', new T3.BufferAttribute(new Float32Array(K), 3)); g.setIndex(I);
     const mat = new T3.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: T3.DoubleSide }), v4 = a => new T3.Vector4(...a);
-    const uniforms = { uCol: { value: [c.skin, c.shoe, c.hair, c.shirt, c.shorts, c.trim, c.sock, c.accent || c.shirt, c.gear || c.shorts].map(lin) }, uCurl: { value: c.style ? 0.012 + 0.05 * Math.min(1, c.style[2] * 20) : 0 }, uMark: { value: v4([mk.waist, mk.hem, mk.sock, mk.hip]) }, uMark2: { value: v4([mk.neck[1], mk.sh[0], mk.knee, mk.neck[2] + 0.12]) },
-      uEye: { value: mk.eyes.map(e => new T3.Vector3(...e)) }, uArm: { value: ['upA_l', 'foA_l', 'hand_l'].map(k => new T3.Vector3(...asset.joints[0][k])) }, uFace: { value: face }, uNum: { value: num }, uLook: { value: v4([c.beard || 0, c.brows == null ? 0.85 : c.brows, c.stripe || 0, c.no == null ? -1 : i]) }, uGear: { value: v4([c.band ? 1 : 0, ...(c.sleeves || [0, 0]), c.knee || 0]) } };
+    const uniforms = { uCol: { value: [c.skin, c.shoe, c.hair, c.shirt, c.shorts, c.trim, c.sock, c.accent || c.shirt, c.gear || c.shorts].map(lin) }, uCurl: { value: c.style ? 0.006 + 0.055 * Math.min(1, c.style[2] * 20) : 0 }, uMark: { value: v4([mk.waist, mk.hem, mk.sock, mk.hip]) }, uMark2: { value: v4([mk.neck[1], mk.sh[0], mk.knee, mk.neck[2] + 0.12]) },
+      uEye: { value: mk.eyes.map(e => new T3.Vector3(...e)) }, uArm: { value: ['upA_l', 'foA_l', 'hand_l'].map(k => new T3.Vector3(...asset.joints[0][k])) }, uFace: { value: face }, uNum: { value: num }, uLook: { value: v4([c.beard || 0, c.brows == null ? 0.85 : c.brows, c.stripe || 0, c.no == null ? -1 : i]) }, uGear: { value: new T3.Vector3(...(c.sleeves || [0, 0]), c.knee || 0) } };
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, uniforms);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 objectNormal0 = objectNormal;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY);
@@ -331,7 +326,7 @@ export function createPeople({ T3, scene, make, asset, cast, mirror = true }) {
   return { meshes, update(poses, px) { return poses.map((p, i) => { const s = solve(asset, cast[i].body, p, meshes[i].userData.m); const M = meshes[i], c = M.boundingSphere.center.set(p.x, 3, p.z); if (px) M.geometry.index = px(c) * 6.4 < 260 ? M.userData.small : M.userData.full; return s.pts; }); } };
 }
 
-// A closed ring of rows of points on the head bone: [position, normal, shade] by row and step round.
+// A closed ring of rows of points on the head bone: at(row, angle) gives [position, normal].
 function addRings(asset, O, base, rows, seg, kind, extra, at) {
   const n = rows * seg, P = new Float32Array(3 * n), N = new Float32Array(3 * n), w = new Uint8Array(4 * n);
   for (let k = 0; k < rows; k++) for (let i = 0; i < seg; i++) { const v = k * seg + i, [p, m] = at(k, i / seg * 2 * Math.PI); P.set(p, 3 * v); N.set(unit(m), 3 * v); w[4 * v] = 255; O.K.push(kind, 0.95, extra); }
@@ -346,8 +341,11 @@ function addBand(asset, c, O, base) {
   const even = far.map((v, i) => (far[(i + seg - 1) % seg] + 2 * v + far[(i + 1) % seg]) / 4), rows = [[-0.056, 0.006], [-0.05, 0.03], [0, 0.036], [0.05, 0.03], [0.056, 0.006]];
   return addRings(asset, O, base, rows.length, seg, KIND.band, 0, (k, t) => { const i = Math.round(t / (2 * Math.PI) * seg) % seg, d = [Math.sin(t), 0, Math.cos(t)], r = even[i] + rows[k][1]; return [[d[0] * r, y0 + lift + rows[k][0] + 0.02 * d[2], zc + d[2] * r], [d[0], rows[k][0] * 8, d[2]]]; });
 }
-// A ponytail: a tapering tube from the back of the crown, hung on the head bone.
+// A ponytail: a tapering tube from the back of the crown, its rings square to the way the hair falls.
 function growTail(asset, c, O, base) {
-  const h = asset.joints[c.body].head, rows = [[0.48, -0.20, 0.05], [0.50, -0.27, 0.075], [0.45, -0.36, 0.105], [0.32, -0.42, 0.11], [0.16, -0.43, 0.1], [0, -0.41, 0.075], [-0.13, -0.39, 0.03]];   // height and depth from the head's joint, radius
-  return addRings(asset, O, base, rows.length, 10, KIND.hair, 300, (k, t) => { const [y, z, r] = rows[k], n = [Math.cos(t), 0.15, -Math.sin(t)]; return [[h[0] + n[0] * r, h[1] + y, h[2] + z - 0.02 + n[2] * r], n]; });
+  const h = asset.joints[c.body].head, way = [[0.47, -0.17, 0.045], [0.50, -0.25, 0.075], [0.45, -0.36, 0.105], [0.32, -0.42, 0.11], [0.16, -0.43, 0.1], [0, -0.41, 0.075], [-0.13, -0.39, 0.03]];   // height and depth from the head's joint, radius
+  return addRings(asset, O, base, way.length, 10, KIND.hair, 300, (k, t) => {
+    const [y, z, r] = way[k], [a, b] = [way[Math.max(0, k - 1)], way[Math.min(way.length - 1, k + 1)]], side = unit([0, b[1] - a[1], a[0] - b[0]]), n = [Math.cos(t), side[1] * Math.sin(t), side[2] * Math.sin(t)];
+    return [[h[0] + n[0] * r, h[1] + y + n[1] * r, h[2] + z - 0.02 + n[2] * r], n];
+  });
 }

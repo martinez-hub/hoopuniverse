@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { gunzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
-import { bend, crowdFigures, decode, loadPeople, solve } from '../site/assets/arena/people.js';
+import { bend, createPeople, crowdFigures, decode, loadPeople, solve } from '../site/assets/arena/people.js';
 import { BALL_R, CAST, PERIOD, PLAYERS, ballAt, ballsAt, posesAt } from '../site/assets/arena/warmup.js';
 
 const file = gunzipSync(readFileSync(new URL('../site/assets/arena/people.bin', import.meta.url)));
@@ -119,6 +120,7 @@ test('the crowd sits: men and women with the same triangles, dressed by zone', (
     const f = c[k], n = f.part.length;
     for (const a of ['pos', 'nrm', 'posB', 'nrmB']) assert.ok(f[a].length === 3 * n && f[a].every(Number.isFinite), `${k}.${a}`);
     assert.deepEqual([...new Set(f.part)].sort(), [1, 3, 4, 5, 6], k);
+    for (const a of ['nrm', 'nrmB']) for (let i = 0; i < 3 * n; i += 3) assert.ok(Math.hypot(f[a][i], f[a][i + 1], f[a][i + 2]) < 1.2, `${k}.${a}: a normal is too long`);
     for (const p of [f.pos, f.posB]) { let lo = 9, hi = -9; for (let i = 1; i < p.length; i += 3) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); } assert.ok(lo > -0.3 && lo < 0.35 && hi > (k.startsWith('photo') ? 2.6 : 4) && hi < 4.9, `${k}: from ${lo.toFixed(2)} to ${hi.toFixed(2)} ft`); }
   }
   assert.ok(c.hi.part.length > 2 * c.mid.part.length && c.mid.part.length > 2 * c.lo.part.length);
@@ -130,8 +132,24 @@ test('bend keeps both segments and stops short of what is out of reach', () => {
   assert.ok(dist([0, 3, 0], bend([0, 3, 0], [0, -9, 0], 1.6, 1.6, [0, 0, 1])[1]) < 3.2);
 });
 
-test('a file that never comes is given up', async () => {
+test('a file that never comes is given up', { timeout: 5000 }, async () => {
   const srv = createServer(() => {}).listen(0, '127.0.0.1'); await new Promise(r => srv.once('listening', r));
   await assert.rejects(loadPeople(`http://127.0.0.1:${srv.address().port}/people.bin`, 60), /no answer in 60 ms/);
   srv.closeAllConnections(); srv.close();
+});
+
+test('headbands and ponytails face outwards, and every triangle points at a vertex that is there', () => {
+  const ctx = vm.createContext({ console }); vm.runInContext(readFileSync(new URL('../site/assets/arena/three-r170.js', import.meta.url), 'utf8'), ctx);
+  const pen = new Proxy({}, { get: (t, k) => t[k] ?? (() => {}), set: (t, k, v) => { t[k] = v; return true; } }), make = (w, h) => ({ width: w, height: h, getContext: () => pen });
+  const { meshes } = createPeople({ T3: vm.runInContext('THREE', ctx), scene: { add() {} }, make, asset, cast: CAST }); let rings = 0;
+  for (const m of meshes) {
+    const { position: p, normal: n, info } = m.geometry.attributes, at = (a, v) => [a.array[3 * v], a.array[3 * v + 1], a.array[3 * v + 2]];
+    for (const idx of [m.userData.full, m.userData.small]) for (let i = 0; i < idx.array.length; i += 3) {
+      const t = [0, 1, 2].map(k => idx.array[i + k]); assert.ok(Math.max(...t) < p.count);
+      if (!t.every(v => info.array[3 * v] === 9 || (info.array[3 * v] === 2 && info.array[3 * v + 2] === 300))) continue;
+      const [a, b, c] = t.map(v => at(p, v)), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]), f = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const s = t.map(v => at(n, v)).reduce((x, y) => x.map((v, k) => v + y[k])); assert.ok(f[0] * s[0] + f[1] * s[1] + f[2] * s[2] > 0, 'a ring is inside out'); rings++;
+    }
+  }
+  assert.ok(rings > 400);
 });

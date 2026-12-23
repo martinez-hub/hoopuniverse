@@ -469,7 +469,7 @@ const R3A = (() => {
       float h2 = fract(seed * 57.31 + .13), h3 = fract(seed * 113.17 + .71), h4 = fract(seed * 7.77 + .37), h5 = fract(seed * 311.7 + .29), h6 = fract(seed * 431.3 + .57);
       vec3 skin = mix(vec3(.105, .055, .034), vec3(.60, .39, .28), pow(h5, .75));
       vec3 hair = mix(vec3(.012, .01, .008), vec3(.22, .13, .05), step(.62, h2) * h3);
-      hair = mix(hair, vec3(.42), step(.93, h4));
+      hair = mix(hair, vec3(.2, .19, .18), step(.93, h4));
       vec3 pants = h2 < .5 ? vec3(.022, .028, .05) : h2 < .82 ? vec3(.012) : vec3(.16, .13, .09);
       #ifdef STATIC_POSE
         pants = h2 < .6 ? vec3(.03, .034, .045) : vec3(.075, .07, .06);
@@ -483,10 +483,10 @@ const R3A = (() => {
         float line = man ? (h3 > .9 ? .3 : 0.) : mix(-.04, .05, front);                // bald for a few
         base = skin;
         base *= 1. - .88 * near * front * smoothstep(1., .6, length(d / vec2(.058, .032)));                               // eyes
-        base = mix(base, hair, .8 * near * front * smoothstep(1., .5, length((d - vec2(.0, .09)) / vec2(.08, .024))));  // brows
-        base = mix(base, skin * vec3(.45, .26, .25), .85 * near * front * smoothstep(1., .5, length(vec2(p.x, p.y - e.y + .24) / vec2(.085, .026))));   // mouth
+        base = mix(base, hair, .8 * near * front * smoothstep(1., .5, length((d - vec2(.0, .088 + .2 * d.x)) / vec2(.08, .022))));  // brows
+        base = mix(base, skin * vec3(.45, .26, .25), .85 * near * front * smoothstep(1., .5, length(vec2(p.x, p.y - e.y + .24 - (h2 < .7 ? 2.6 : 0.) * p.x * p.x) / vec2(.09, .024))));   // mouth
         if (man && h4 < .35) base = mix(base, hair, .55 * front * smoothstep(e.y - .16, e.y - .24, p.y));               // beard
-        if (body.z > line) base = cap ? shirt * .9 : hair;
+        if (body.z > line) base = cap ? shirt * (body.z < line + .035 ? .4 : .9) : hair;
         else if (cap && p.y > e.y + .13 && body.z > -.5) base = shirt * .8;                                             // its brim
       }
       else if (arm > .04) {
@@ -518,7 +518,7 @@ const R3A = (() => {
     vec3 rotY(vec3 p, vec3 piv, float a) { float c = cos(a), s = sin(a); vec3 q = p - piv; return piv + vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c); }
     void main() {
       float seed = aCol.a, h2 = fract(seed * 57.31 + .13), h3 = fract(seed * 113.17 + .71), h4 = fract(seed * 7.77 + .37), who = step(.54, fract(seed * 19.37 + .41));
-      vec3 p = mix(position, posB, who), nr = normalize(mix(normal, nrmB, who)); float pt = part;
+      vec3 p = mix(position, posB, who), nr = mix(normal, nrmB, who); nr /= max(length(nr), 1e-4); float pt = part;
       float bodyOn = step(.5, pt), cy = cos(aPos.w), sy = sin(aPos.w);
       #ifndef STATIC_POSE
         float ex = uExcite * aVar.x;
@@ -581,11 +581,11 @@ const R3A = (() => {
       varying vec3 vCol; varying vec3 vN0; varying vec3 vP; varying vec4 vBody; varying float vPart; varying float vSeed; varying float vLight; varying float vHaze; varying float vWho;
       void main() { gl_FragColor = vec4(mix(look(vP, vN0, vBody, vPart, vSeed, vWho, vCol, smoothstep(.05, .015, fwidth(vP.y))) * vLight * uGain, uHaze, vHaze), 1.); }
     #endif`;
-  function crowdMaterial(homeCol, defines) {
+  function crowdMaterial(homeCol, defines, at) {   // at: the points the figures turn about, for their pose
     const m = new T3.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uExcite: { value: 0 }, uBall: { value: new T3.Vector2() }, uSeat: { value: new T3.Color(homeCol).lerp(new T3.Color(0x1d2026), .55).multiplyScalar(.55) },
         uHaze: { value: new T3.Color(.05, .058, .075) }, uGain: { value: .86 },
-        ...Object.fromEntries([["uShoulder", "shoulder"], ["uElbow", "elbow"], ["uNeck", "neck"], ["uEyes", "eyes"]].map(([u, k]) => [u, { value: [0, 1].map(b => new T3.Vector3(...(crowdOpt ? crowdOpt[k][b] : [0, 0, 0]))) }])),
+        ...Object.fromEntries([["uShoulder", "shoulder"], ["uElbow", "elbow"], ["uNeck", "neck"], ["uEyes", "eyes"]].map(([u, k]) => [u, { value: [0, 1].map(b => new T3.Vector3(...(at ? at[k][b] : [0, 0, 0]))) }])),
         uCut: { value: new T3.Vector2(crowdOpt ? crowdOpt.waist : 0, crowdOpt ? crowdOpt.ankle : 0) } },
       vertexShader: CROWD_LOOK + CROWD_VS, fragmentShader: CROWD_LOOK + CROWD_FS, defines,
     });
@@ -897,7 +897,7 @@ const R3A = (() => {
     if (SHOW) grp.add(ledMesh(suites, suiteTexture(), .95));
     const C = crowdOpt || {}, hi = figure(C.hi, 2), mid = figure(C.mid, 1), lo = figure(C.lo, 1);
     const gear = C.photo ? [new T3.BoxGeometry(.5, .38, .3).translate(0, 2.62, .72), new T3.CylinderGeometry(.14, .18, .8, 10).rotateX(Math.PI / 2).translate(0, 2.6, 1.25)] : [], ph = figure(C.photo, 0, gear), phLo = figure(C.photoLo, 0, gear);
-    const near = crowdMaterial(homeCol, {}), far = crowdMaterial(homeCol, { COARSE: 1 }), still = crowdMaterial(homeCol, { STATIC_POSE: 1 }), stillFar = crowdMaterial(homeCol, { STATIC_POSE: 1, COARSE: 1 });
+    const near = crowdMaterial(homeCol, {}, C.at), far = crowdMaterial(homeCol, { COARSE: 1 }, C.at), still = crowdMaterial(homeCol, { STATIC_POSE: 1 }, C.atFloor), stillFar = crowdMaterial(homeCol, { STATIC_POSE: 1, COARSE: 1 }, C.atFloor);
     const levels = lightCrowd ? [[mid, near, 90], [lo, far, 0]] : [[hi, near, 150], [mid, near, 62], [lo, far, 0]];
     for (const key of ["lower", "upper"]) {
       const groups = new Map();

@@ -34,7 +34,7 @@ export const CAST = [
   kit(0, { body: 0, no: 11, skin: SKIN[3], hair: '#0c0807', style: [0.24, 0.19, 0.12, 0.05], beard: 0.4, band: true, shoe: '#c2410c', accent: '#fff1e0' }),
   kit(0, { body: 2, no: 3, skin: SKIN[0], hair: '#4a2c17', style: [0.03, 0.022, 0.01, 0], tail: true, beard: 0, brows: 0.6 }),
   kit(1, { body: 0, no: 15, skin: SKIN[2], hair: '#100b08', style: [0.16, 0.012, 0.1, 0.04], beard: 0.2, sleeves: [0, 1] }),
-  { body: 3, parts: ['skin', 'eyes', 'hair', 'sleeves', 'trousers', 'shoes'], skin: SKIN[1], hair: '#77726c', style: [0.03, 0.012, 0.02, 0], beard: 0.5, brows: 0.6, shirt: '#4a5262', shorts: '#25282f', trim: '#c2410c', shoe: '#17181c', sock: '#e9e4da' },
+  { body: 3, parts: ['skin', 'eyes', 'hair', 'sleeves', 'trousers', 'shoes'], skin: SKIN[1], hair: '#77726c', style: [0.03, 0.012, 0.008, 0], beard: 0.5, brows: 0.6, shirt: '#4a5262', shorts: '#25282f', trim: '#c2410c', shoe: '#17181c', sock: '#e9e4da' },
 ];
 const tallOf = i => TALL[CAST[i].body];
 
@@ -110,9 +110,9 @@ const onBall = (hold, from, fing, curl, pole) => ({ hold, from, fing, curl, pole
 const blend = (a, b, t, bulge) => (t <= 0 ? a : t >= 1 ? b : { mix: [a, b, t, bulge] });
 const other = h => (h.mix ? { mix: [other(h.mix[0]), other(h.mix[1]), h.mix[2], h.mix[3] && [-h.mix[3][0], h.mix[3][1], h.mix[3][2]]] } : Object.fromEntries(Object.entries(h).map(([q, v]) => [q, Array.isArray(v) && q !== 'hold' ? [-v[0], v[1], v[2]] : v])));   // the same for the left hand, on the same ball
 const tall = (h, k) => ({ ...h, at: h.at.map(v => v * k) });
-const HANG = free([0.80, 3.0, 0.2], [-1, 0, -0.15], [-0.05, -1, 0.12], 0.45, [0.5, -0.3, -1]), READY = free([0.4, 4.05, 0.95], [-0.55, 0.1, 0.8], [0.1, 0.85, 0.5], 0.25, [0.7, -0.9, -0.2]), GUIDE = free([0.86, 3.3, 0.72], [-0.7, -0.6, 0.2], [-0.15, -0.1, 1], 0.35, [0.8, -0.6, -0.6]);
+const HANG = free([0.88, 3.0, 0.2], [-1, 0, -0.15], [-0.05, -1, 0.12], 0.45, [0.5, -0.3, -1]), READY = free([0.4, 4.05, 0.95], [-0.55, 0.1, 0.8], [0.1, 0.85, 0.5], 0.25, [0.7, -0.9, -0.2]), GUIDE = free([0.86, 3.3, 0.72], [-0.7, -0.6, 0.2], [-0.15, -0.1, 1], 0.35, [0.8, -0.6, -0.6]);
 const lets = (y, low) => (y + low + Math.hypot(y - low, 0.3)) / 2;   // a dribbling hand rides the ball down to `low`, lets it go and meets it there again
-const HIP = free([0.70, 3.42, -0.02], [-0.95, 0.05, 0.1], [-0.12, -0.35, 0.95], 0.4, [1, -0.1, -0.75]);
+const HIP = free([0.63, 3.44, 0.0], [-0.95, 0.05, 0.1], [-0.12, -0.35, 0.95], 0.4, [1, -0.1, -0.75]);
 const sides = (hold, up) => onBall(hold, [0.86, -0.12, -0.48], [-0.1, up, 0.8], 0.42, [0.8, -0.85, -0.3]);
 // A foot [right, height, forward, pitch, turned out] whose heel is up by `pitch` while its ball stays where it was, or `up` feet above that.
 const planted = (r, f, pitch, k, out, up = 0) => { const c = Math.cos(pitch), s = Math.sin(pitch); return pitch > 0 || up > 0 ? [r, up + k * (0.34 * (c - 1) + 0.5 * s), f + k * (0.34 * s + 0.5 * (1 - c)), pitch, out, 1 - 0.6 * clamp(up / 0.25)] : [r, 0, f, 0, out]; };

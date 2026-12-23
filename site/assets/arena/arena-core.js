@@ -2,8 +2,9 @@
 // marked "HU edit"). Load after three-r170.js. The page must define a global R3X before init():
 // { LOGOS: false, logo(abbr) -> canvas or null (drawn at centre court), nickname(i) -> baseline wordmark }.
 // Added for the home page: init options `words` (the arena's printed text), `floorPaint` (draws on the floor
-// texture before the court lines), `bannerKeep` (which made-up banners hang) and `boardHeight` (the centre-hung
-// scoreboard's height, default 70 ft), and the hooks resize(w, h) and setBoardCanvas(canvas).
+// texture before the court lines), `bannerKeep` (which made-up banners hang), `boardHeight` (the centre-hung
+// scoreboard's height, default 70 ft) and `crowd` (the people in the seats, from people.js), and the hooks resize(w, h),
+// setBoardCanvas(canvas) and pixelsPerFoot(point).
 //
 // Arena: an original, procedural basketball arena. Hardwood court drawn from the rule-book
 // dimensions, hoops with deforming nets, shot clocks and stanchions, a two-tier seating bowl
@@ -37,7 +38,7 @@ const R3A = (() => {
     banners: [["HOME", "COURT", "EST. SIM"], ["LOUD", "HOUSE", "SECTION 1"], ["DEFEND", "THE", "FLOOR"], ["{ab}", "FOREVER", "•"], ["SIXTH", "FAN", "NO. 00"],
       ["SIM", "LEAGUE", "NIGHT"], ["EVERY", "POSSESSION", "COUNTS"], ["NOT A", "REAL", "GAME"]],
   };
-  let WORDS = WORDS0, boardMat = null, bannerKeep = null, lightCrowd = false, SHOW = false;
+  let WORDS = WORDS0, boardMat = null, bannerKeep = null, lightCrowd = false, SHOW = false, crowdOpt = null;
   const reflPx = new T3.Vector2();
   const withAb = s => String(s).split("{ab}").join(homeInfo.abbr);
 
@@ -446,135 +447,26 @@ const R3A = (() => {
     return out;
   }
 
-  // crowd figures: instanced, posed in the vertex shader. part ids: 0 seat, 1 torso, 2 head, 3/4 upper arms (L/R),
-  // 5 thighs, 6 shins, 7/8 forearms (L/R), 9 equipment
-  function partGeo(geo, part) {
-    geo.deleteAttribute("uv");
-    geo.setAttribute("part", new T3.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(part), 1));
-    return geo;
-  }
-  const pbox = (part, w, h, d, x, y, z) => partGeo(new T3.BoxGeometry(w, h, d).translate(x, y, z), part);
-  const pcyl = (part, r0, r1, len, seg, x, y, z, alongZ) => { const g = new T3.CylinderGeometry(r1, r0, len, seg, 1); if (alongZ) g.rotateX(Math.PI / 2); return partGeo(g.translate(x, y, z), part); };
-  function torsoGeo(seg, y0, y1, wb, wt, db, dt, z0) {
-    const g = new T3.CylinderGeometry(.5, .5, 1, seg, 1), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const t = p.getY(i) + .5;
-      p.setXYZ(i, p.getX(i) * (wb + (wt - wb) * t), y0 + (y1 - y0) * t, p.getZ(i) * (db + (dt - db) * t) + z0 * t);
+  // crowd figures: instanced, moved in the vertex shader. The bodies come from the `crowd` option (people.js, crowdFigures); without it the
+  // seats are empty. part ids: 0 seat, 1 trunk and head, 3/4 arms at -x and +x, 5 thighs, 6 shins and feet, 9 equipment
+  function figure(f, seat, gear = []) {
+    const extra = [...(seat ? [[0, new T3.BoxGeometry(1.6, 1.5, .18).translate(0, 1.98, -.66)], ...(seat > 1 ? [[0, new T3.BoxGeometry(1.6, .16, 1.15).translate(0, 1.3, -.05)]] : [])] : []), ...gear.map(g => [9, g])];
+    const names = { position: "pos", normal: "nrm", posB: "posB", nrmB: "nrmB" }, A = { position: [], normal: [], posB: [], nrmB: [], body: [], part: [] }, I = f ? [...f.idx] : [];
+    if (f) { for (const k in names) A[k].push(...f[names[k]]); A.body.push(...f.body); A.part.push(...f.part); }
+    for (const [part, g] of extra) {
+      const at = A.part.length, p = g.attributes.position, n = g.attributes.normal;
+      for (let i = 0; i < p.count; i++) { for (const k of ["position", "posB"]) A[k].push(p.getX(i), p.getY(i), p.getZ(i)); for (const k of ["normal", "nrmB"]) A[k].push(n.getX(i), n.getY(i), n.getZ(i)); A.body.push(0, 0, 0, 0); A.part.push(part); }
+      for (const v of g.index.array) I.push(at + v);
     }
-    g.computeVertexNormals();
-    return partGeo(g, 1);
-  }
-  // a closed tube through elliptical rings [y, half-width, half-depth, z offset]
-  function loftGeo(part, rings, seg) {
-    const P = [], I = [], n = rings.length;
-    for (const [y, rx, rz, z = 0] of rings) for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; P.push(Math.cos(a) * rx, y, Math.sin(a) * rz + z); }
-    for (let k = 0; k < n - 1; k++) for (let i = 0; i < seg; i++) { const a = k * seg + i, b = k * seg + (i + 1) % seg; I.push(a, a + seg, b, b, a + seg, b + seg); }
-    const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-    g.setAttribute("part", new T3.BufferAttribute(new Float32Array(P.length / 3).fill(part), 1));
+    const g = new T3.BufferGeometry(); g.setIndex(I);
+    for (const k in A) g.setAttribute(k, new T3.BufferAttribute(new Float32Array(A[k]), k === "part" ? 1 : k === "body" ? 4 : 3));
     return g;
   }
-  const TORSO = [[1.3, .1, .1], [1.34, .46, .4], [1.9, .47, .36, -.02], [2.55, .56, .38, -.06], [3.0, .66, .37, -.09], [3.24, .6, .31, -.1], [3.42, .3, .2, -.1], [3.6, .15, .15, -.08]];
-  const HEAD = [[3.5, .15, .16, -.07], [3.6, .22, .25, -.02], [3.78, .28, .33, -.03], [3.98, .3, .35, -.06], [4.16, .25, .3, -.08], [4.28, .13, .16, -.09], [4.31, .02, .03, -.09]];
-  const every = (rings, keep) => rings.filter((r, i) => keep.includes(i));
-  // three levels of detail: "hi" for courtside and the front rows, "mid" for the rest of the lower bowl, "lo" upstairs
-  function personGeo(detail) {
-    const parts = [];
-    if (detail === "hi" || detail === "mid") {
-      const hi = detail === "hi", sg = hi ? 6 : 4;
-      parts.push(pbox(0, 1.6, 1.5, .18, 0, 1.98, -.66));
-      if (hi) parts.push(pbox(0, 1.6, .16, 1.15, 0, 1.3, -.05));
-      parts.push(loftGeo(1, hi ? TORSO : every(TORSO, [1, 3, 4, 5, 6]), hi ? 10 : 6));
-      parts.push(loftGeo(2, hi ? HEAD : every(HEAD, [0, 2, 4, 6]), hi ? 8 : 6));
-      for (const s of [-1, 1]) {
-        parts.push(loftGeo(s < 0 ? 3 : 4, hi ? [[2.18, .13, .14], [2.75, .17, .18], [3.12, .19, .2], [3.27, .1, .12]] : [[2.2, .15, .16], [3.1, .19, .2], [3.27, .1, .12]], sg).translate(s * .74, 0, -.08));
-        parts.push(pcyl(s < 0 ? 7 : 8, .14, .1, .92, sg, s * .74, 2.22, .36, true));
-        if (hi) { parts.push(pbox(s < 0 ? 7 : 8, .17, .13, .26, s * .74, 2.21, .9)); parts.push(pcyl(5, .27, .21, 1.3, 7, s * .3, 1.58, .5, true)); parts.push(loftGeo(6, [[.04, .13, .13], [1.2, .18, .18], [1.62, .2, .21, -.02], [1.78, .1, .1, -.04]], 6).translate(s * .3, 0, 1.02)); parts.push(pbox(6, .26, .2, .62, s * .3, .1, 1.18)); }
-      }
-      if (!hi) { parts.push(pbox(5, 1.0, .42, 1.3, 0, 1.56, .5)); parts.push(pbox(6, .86, 1.42, .34, 0, .74, 1.0)); }
-    } else if (detail === "lo") {
-      parts.push(pbox(0, 1.6, 1.4, .16, 0, 1.95, -.66));
-      parts.push(loftGeo(1, every(TORSO, [1, 4, 5, 6]), 5));
-      parts.push(loftGeo(2, every(HEAD, [0, 2, 4, 6]), 5));
-      for (const s of [-1, 1]) parts.push(pbox(s < 0 ? 3 : 4, .28, 1.1, .34, s * .76, 2.68, .0));
-      parts.push(pbox(5, 1.2, .42, 1.25, 0, 1.5, .5));
-    } else {
-      // photographer: sitting on the floor, legs folded, camera to the eye
-      parts.push(torsoGeo(8, .3, 2.15, 1.15, 1.5, .78, .64, .12));
-      parts.push(partGeo(new T3.SphereGeometry(.37, 8, 6).translate(0, 2.7, .1), 2));
-      for (const s of [-1, 1]) {
-        parts.push(pcyl(s < 0 ? 3 : 4, .16, .14, .9, 5, s * .72, 2.0, .5, true));
-        parts.push(pcyl(s < 0 ? 7 : 8, .13, .11, .62, 5, s * .52, 2.4, .9));
-        parts.push(pcyl(5, .24, .2, 1.25, 6, s * .42, .28, .62, true));
-        parts.push(pbox(6, 1.1, .34, .4, s * .1, .22, 1.3));
-      }
-      parts.push(pbox(9, .52, .4, .34, 0, 2.7, .62));
-      parts.push(partGeo(new T3.CylinderGeometry(.15, .19, .95, 8).rotateX(Math.PI / 2).translate(0, 2.68, 1.25), 9));
-    }
-    return AD.mergeGeometries(parts);
-  }
-  const CROWD_VS = `
-    attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVar; attribute float part;
-    uniform float uTime; uniform float uExcite; uniform vec2 uBall;
-    varying vec3 vCol; varying vec3 vN0; varying float vPart; varying float vSeed; varying float vLight; varying float vHaze;
-    vec3 rotX(vec3 p, vec3 piv, float a) { float c = cos(a), s = sin(a); vec3 q = p - piv; return piv + vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c); }
-    vec3 rotY(vec3 p, vec3 piv, float a) { float c = cos(a), s = sin(a); vec3 q = p - piv; return piv + vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c); }
-    void main() {
-      float seed = aCol.a, h2 = fract(seed * 57.31 + .13), h3 = fract(seed * 113.17 + .71), h4 = fract(seed * 7.77 + .37);
-      vec3 p = position; float pt = part;
-      float body = step(.5, pt), cy = cos(aPos.w), sy = sin(aPos.w);
-      #ifndef STATIC_POSE
-        float ex = uExcite * aVar.x;
-        float stand = max(step(.5, aVar.z), smoothstep(0., .22, ex - (.16 + .6 * h2)));
-        float armUp = stand * step(.3, h4) * smoothstep(.05, .3, ex);
-        float clap = (1. - armUp) * clamp(ex * 2.2 - .1, 0., 1.) * abs(sin(uTime * (8.5 + 4. * h2) + seed * 31.));
-        float isL = step(2.5, pt) * step(pt, 3.5) + step(6.5, pt) * step(pt, 7.5), isR = step(3.5, pt) * step(pt, 4.5) + step(7.5, pt);
-        float sd = isR - isL;
-        if (pt > 6.5 && pt < 8.5) {
-          vec3 E = vec3(sd * .74, 2.24, -.08);
-          float crossed = step(.66, h3) * (1. - stand);
-          p = rotY(p, E, -sd * (.3 + .7 * crossed + .55 * clap));
-          p = rotX(p, E, -.9 * step(.86, h2) * (1. - stand) * step(0., sd) + 1.15 * armUp - .5 * clap);
-        }
-        if (abs(sd) > .5) {
-          vec3 S = vec3(sd * .74, 3.2, -.08);
-          p = rotX(p, S, -(.12 + .35 * clap + armUp * (2.5 + .28 * sin(uTime * (7. + 3. * h3) + seed * 40.))));
-        }
-        if (pt > .5 && (pt < 4.5 || pt > 6.5)) {
-          float lean = (1. - stand) * (h3 < .28 ? .3 : .04 - .14 * h4) + .025 * sin(uTime * (.55 + h2) + seed * 17.);
-          p = rotX(p, vec3(0., 1.5, -.2), lean);
-          p.x += .04 * sin(uTime * (.45 + h4) + seed * 29.) * (p.y - 1.4);
-          if (pt > 1.5 && pt < 2.5) {
-            vec2 b = uBall - aPos.xz; float lx = cy * b.x - sy * b.y, lz = sy * b.x + cy * b.y;
-            p = rotY(p, vec3(0., 3.9, -.06), clamp(atan(lx, max(lz, .01)), -.8, .8) * (.55 + .4 * h4) + .12 * sin(uTime * .31 + seed * 23.));
-          }
-          p.y += 1.3 * stand + stand * .22 * abs(sin(uTime * (5. + 2. * h2) + seed * 13.)) * clamp(ex * 2., 0., 1.);
-          p.z += .7 * stand;
-          float sc = aVar.y; p = vec3(p.x * sc, 1.4 + (p.y - 1.4) * sc, p.z * sc);
-        } else if (pt > 4.5 && pt < 5.5) {
-          p = rotX(p, vec3(p.x, 1.58, -.12), 1.5708 * stand); p.y += 1.3 * stand; p.z += .7 * stand;
-        } else if (pt > 5.5 && pt < 6.5) p.z -= .5 * stand;
-      #else
-        if (pt > .5) p.x += .03 * sin(uTime * (.5 + h4) + seed * 29.) * p.y;
-        float sc = aVar.y; if (pt > .5) p *= sc;
-      #endif
-      p *= mix(1., step(-.5, aVar.z), body);                 // an empty seat keeps only the seat
-      vec3 wp = vec3(cy * p.x + sy * p.z, p.y, -sy * p.x + cy * p.z) + aPos.xyz;
-      vec3 n = vec3(cy * normal.x + sy * normal.z, normal.y, -sy * normal.x + cy * normal.z);
-      // baked arena light: spill from the court falls off with distance; top light and a fill from the court side
-      vec2 dc = max(abs(aPos.xz) - vec2(47., 25.), 0.);
-      float spill = .15 + .9 * exp(-length(dc) / 22.);
-      vec3 L = normalize(vec3(-aPos.x * .75, 40., -aPos.z * .75));
-      float crease = mix(.42, 1., smoothstep(.9, 3.1, position.y));   // the body shades itself and the row in front of it shades the legs
-      vLight = spill * crease * (.24 + .3 * max(n.y, 0.) + .95 * max(dot(n, L), 0.));
-      vHaze = clamp((wp.y - 14.) / 110., 0., .42);
-      vCol = aCol.rgb; vN0 = normal; vPart = pt; vSeed = seed;
-      gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
-    }`;
-  const CROWD_FS = `
-    uniform vec3 uSeat; uniform vec3 uHaze; uniform float uGain;
-    varying vec3 vCol; varying vec3 vN0; varying float vPart; varying float vSeed; varying float vLight; varying float vHaze;
-    void main() {
-      float h2 = fract(vSeed * 57.31 + .13), h3 = fract(vSeed * 113.17 + .71), h4 = fract(vSeed * 7.77 + .37), h5 = fract(vSeed * 311.7 + .29);
+  // What a figure wears, from its seed. p, n: position and normal in the seat; near: 1 up close, where faces are drawn.
+  const CROWD_LOOK = `
+    uniform vec3 uSeat; uniform vec3 uHaze; uniform float uGain; uniform vec3 uEyes[2]; uniform vec2 uCut;
+    vec3 look(vec3 p, vec3 n, vec4 body, float part, float seed, float who, vec3 shirt, float near) {
+      float h2 = fract(seed * 57.31 + .13), h3 = fract(seed * 113.17 + .71), h4 = fract(seed * 7.77 + .37), h5 = fract(seed * 311.7 + .29), h6 = fract(seed * 431.3 + .57);
       vec3 skin = mix(vec3(.105, .055, .034), vec3(.60, .39, .28), pow(h5, .75));
       vec3 hair = mix(vec3(.012, .01, .008), vec3(.22, .13, .05), step(.62, h2) * h3);
       hair = mix(hair, vec3(.42), step(.93, h4));
@@ -582,44 +474,130 @@ const R3A = (() => {
       #ifdef STATIC_POSE
         pants = vec3(.014, .015, .02);
       #endif
-      vec3 base;
-      if (vPart < .5) base = uSeat;
-      else if (vPart < 1.5) base = vCol;
-      else if (vPart < 2.5) {
-        float line = h3 > .9 ? 2. : mix(.05, .5, h4);        // bald for a few
-        float cap = step(.82, h5);                          // a cap in the shirt colour
-        base = mix(skin, mix(hair, vCol, cap), step(line, vN0.y + max(-vN0.z, 0.) * (1. - cap) * .9));
+      vec3 base; float arm = body.x, rest = body.w;
+      if (part < .5) base = uSeat;
+      else if (part > 8.5) base = n.z > .6 ? vec3(.12, .14, .2) : vec3(.016);   // camera body; a glint of glass on the lens front
+      else if (body.y > .3) {
+        bool man = who < .5, cap = man && h5 > .74;
+        vec3 e = who < .5 ? uEyes[0] : uEyes[1]; vec2 d = vec2(abs(p.x) - abs(e.x), p.y - e.y); float front = smoothstep(e.z - .3, e.z - .1, p.z);
+        float line = man && h3 > .9 ? .3 : 0.;                // bald for a few
+        base = skin;
+        base *= 1. - .75 * near * front * smoothstep(1., .6, length(d / vec2(.05, .026)));                               // eyes
+        base = mix(base, hair, .7 * near * front * smoothstep(1., .5, length((d - vec2(.0, .085)) / vec2(.075, .02))));  // brows
+        base = mix(base, skin * vec3(.62, .4, .38), .8 * near * front * smoothstep(1., .5, length(vec2(p.x, p.y - e.y + .27) / vec2(.085, .024))));   // mouth
+        if (man && h4 < .35) base = mix(base, hair, .55 * front * smoothstep(e.y - .16, e.y - .24, p.y));               // beard
+        if (body.z > line) base = cap ? shirt * .9 : hair;
+        else if (cap && p.y > e.y + .13 && body.z > -.5) base = shirt * .8;                                             // its brim
       }
-      else if (vPart < 4.5) base = vCol;
-      else if (vPart < 6.5) base = pants;
-      else if (vPart < 8.5) base = mix(vCol, skin, step(.42, h4));
-      else base = vN0.z > .6 ? vec3(.12, .14, .2) : vec3(.016);   // camera body; a glint of glass on the lens front
-      vec3 col = base * vLight * uGain;
-      gl_FragColor = vec4(mix(col, uHaze, vHaze), 1.);
+      else if (arm > .04) base = arm > (h4 < .42 ? .55 : 1.93) ? skin : shirt * (h6 < .2 ? 1.9 : 1.);                    // short or long sleeves; some in another tone
+      else if (rest < uCut.x) base = rest < uCut.y ? (h3 < .5 ? vec3(.34) : vec3(.02)) : pants;
+      else {
+        base = shirt;
+        if (h6 > .86) base *= fract(rest * 3.1) < .5 ? .45 : 1.;                                                         // stripes
+        else if (h6 > .7 && p.z > 0.) base = mix(base, vec3(.42), smoothstep(.11, .09, abs(p.x)));                     // an open jacket
+        else if (h6 > .5 && p.z > 0.) { float d = length(vec2(p.x, rest - uCut.x - .92)); base = mix(base, base.r + base.g + base.b > .8 ? vec3(.05) : vec3(.42), .75 * smoothstep(.02, .0, abs(d - .13) - .035)); }   // a round print
+      }
+      return base;
     }`;
-  function crowdMaterial(homeCol, staticPose) {
+  const CROWD_VS = `
+    attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVar; attribute float part; attribute vec4 body; attribute vec3 posB; attribute vec3 nrmB;
+    uniform float uTime; uniform float uExcite; uniform vec2 uBall; uniform vec3 uShoulder[2]; uniform vec3 uElbow[2]; uniform vec3 uNeck[2];
+    #ifdef COARSE
+      varying vec3 vCol; float vLight; float vHaze;
+    #else
+      varying vec3 vCol; varying vec3 vN0; varying vec3 vP; varying vec4 vBody; varying float vPart; varying float vSeed; varying float vLight; varying float vHaze; varying float vWho;
+    #endif
+    vec3 rotX(vec3 p, vec3 piv, float a) { float c = cos(a), s = sin(a); vec3 q = p - piv; return piv + vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c); }
+    vec3 rotY(vec3 p, vec3 piv, float a) { float c = cos(a), s = sin(a); vec3 q = p - piv; return piv + vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c); }
+    void main() {
+      float seed = aCol.a, h2 = fract(seed * 57.31 + .13), h3 = fract(seed * 113.17 + .71), h4 = fract(seed * 7.77 + .37), who = step(.54, fract(seed * 19.37 + .41));
+      vec3 p = mix(position, posB, who), nr = mix(normal, nrmB, who); float pt = part;
+      float bodyOn = step(.5, pt), cy = cos(aPos.w), sy = sin(aPos.w);
+      #ifndef STATIC_POSE
+        float ex = uExcite * aVar.x;
+        float stand = max(step(.5, aVar.z), smoothstep(0., .22, ex - (.16 + .6 * h2)));
+        float armUp = stand * step(.3, h4) * smoothstep(.05, .3, ex);
+        float clap = (1. - armUp) * clamp(ex * 2.2 - .1, 0., 1.) * (.55 + .45 * sin(uTime * (8.5 + 4. * h2) + seed * 31.));
+        if (pt > .5 && pt < 4.5) {
+          float arm = smoothstep(0., .45, body.x), fore = smoothstep(.8, 1.2, body.x), sd = pt > 3.5 ? 1. : -1.;
+          if (body.x > 0.) {
+            vec3 S = mix(uShoulder[0], uShoulder[1], who) * vec3(sd, 1., 1.), E = mix(uElbow[0], uElbow[1], who) * vec3(sd, 1., 1.);
+            float up = step(.8, h3) * (1. - stand) * (1. - clap);       // some rest their chin or hold a drink with one arm
+            p = rotY(p, E, -sd * (.55 * clap + .35 * up) * fore);
+            p = rotX(p, E, (-1.5 * up * step(0., sd) - .75 * clap - .5 * armUp) * fore);
+            p = rotX(p, S, -(.25 * clap + .22 * up * step(0., sd) + armUp * (2.3 + .28 * sin(uTime * (7. + 3. * h3) + seed * 40.))) * arm);
+          }
+          float lean = (1. - stand) * (h3 < .28 ? .26 : .05 - .14 * h4) + .025 * sin(uTime * (.55 + h2) + seed * 17.);
+          p = rotX(p, vec3(0., 1.6, -.1), lean);
+          p.x += .04 * sin(uTime * (.45 + h4) + seed * 29.) * (p.y - 1.4);
+          if (body.y > 0.) {
+            vec2 b = uBall - aPos.xz; float lx = cy * b.x - sy * b.y, lz = sy * b.x + cy * b.y;
+            p = rotY(p, mix(uNeck[0], uNeck[1], who), body.y * (clamp(atan(lx, max(lz, .01)), -.8, .8) * (.55 + .4 * h4) + .12 * sin(uTime * .31 + seed * 23.)));
+          }
+          p.y += 1.3 * stand + stand * .22 * abs(sin(uTime * (5. + 2. * h2) + seed * 13.)) * clamp(ex * 2., 0., 1.);
+          p.z += .7 * stand;
+          float sc = aVar.y; p = vec3(p.x * sc, 1.4 + (p.y - 1.4) * sc, p.z * sc);
+        } else if (pt > 4.5 && pt < 5.5) {
+          p = rotX(p, vec3(p.x, 1.62, -.05), 1.4 * stand); p.y += 1.3 * stand; p.z += .7 * stand;
+        } else if (pt > 5.5 && pt < 6.5) p.z -= .5 * stand;
+      #else
+        if (pt > .5) p.x += .03 * sin(uTime * (.5 + h4) + seed * 29.) * p.y;
+        float sc = aVar.y; if (pt > .5) p *= sc;
+      #endif
+      p *= mix(1., step(-.5, aVar.z), bodyOn);               // an empty seat keeps only the seat
+      vec3 wp = vec3(cy * p.x + sy * p.z, p.y, -sy * p.x + cy * p.z) + aPos.xyz;
+      vec3 n = vec3(cy * nr.x + sy * nr.z, nr.y, -sy * nr.x + cy * nr.z);
+      // baked arena light: spill from the court falls off with distance; top light and a fill from the court side
+      vec2 dc = max(abs(aPos.xz) - vec2(47., 25.), 0.);
+      float spill = .15 + .9 * exp(-length(dc) / 22.);
+      vec3 L = normalize(vec3(-aPos.x * .75, 40., -aPos.z * .75));
+      float crease = mix(.42, 1., smoothstep(.9, 3.1, position.y));   // the body shades itself and the row in front of it shades the legs
+      vLight = spill * crease * (.24 + .3 * max(n.y, 0.) + .95 * max(dot(n, L), 0.));
+      vHaze = clamp((wp.y - 14.) / 110., 0., .42);
+      vec3 seatP = mix(position, posB, who);
+      #ifdef COARSE
+        vCol = mix(look(seatP, nr, body, pt, seed, who, aCol.rgb, 0.) * vLight * uGain, uHaze, vHaze);
+      #else
+        vCol = aCol.rgb; vN0 = nr; vPart = pt; vSeed = seed; vWho = who; vBody = body; vP = seatP;
+      #endif
+      gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
+    }`;
+  // COARSE: figures a few dozen pixels tall, coloured by vertex
+  const CROWD_FS = `
+    #ifdef COARSE
+      varying vec3 vCol; void main() { gl_FragColor = vec4(vCol, 1.); }
+    #else
+      varying vec3 vCol; varying vec3 vN0; varying vec3 vP; varying vec4 vBody; varying float vPart; varying float vSeed; varying float vLight; varying float vHaze; varying float vWho;
+      void main() { gl_FragColor = vec4(mix(look(vP, vN0, vBody, vPart, vSeed, vWho, vCol, smoothstep(.05, .015, fwidth(vP.y))) * vLight * uGain, uHaze, vHaze), 1.); }
+    #endif`;
+  function crowdMaterial(homeCol, defines) {
     const m = new T3.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uExcite: { value: 0 }, uBall: { value: new T3.Vector2() }, uSeat: { value: new T3.Color(homeCol).lerp(new T3.Color(0x1d2026), .55).multiplyScalar(.55) },
-        uHaze: { value: new T3.Color(.05, .058, .075) }, uGain: { value: .86 } },
-      vertexShader: CROWD_VS, fragmentShader: CROWD_FS, defines: staticPose ? { STATIC_POSE: 1 } : {},
+        uHaze: { value: new T3.Color(.05, .058, .075) }, uGain: { value: .86 },
+        ...Object.fromEntries([["uShoulder", "shoulder"], ["uElbow", "elbow"], ["uNeck", "neck"], ["uEyes", "eyes"]].map(([u, k]) => [u, { value: [0, 1].map(b => new T3.Vector3(...(crowdOpt ? crowdOpt[k][b] : [0, 0, 0]))) }])),
+        uCut: { value: new T3.Vector2(crowdOpt ? crowdOpt.waist : 0, crowdOpt ? crowdOpt.ankle : 0) } },
+      vertexShader: CROWD_LOOK + CROWD_VS, fragmentShader: CROWD_LOOK + CROWD_FS, defines,
     });
     crowdMats.push(m);
     return m;
   }
-  function crowdMesh(base, mat, list) {
-    const g = new T3.InstancedBufferGeometry();
-    g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]);
+  // levels: [[figure, material, fewest pixels tall]] from fine to coarse; render() picks one by how large the section's nearest people are.
+  function crowdMesh(levels, list) {
     const n = list.length, aPos = new Float32Array(n * 4), aCol = new Float32Array(n * 4), aVar = new Float32Array(n * 4);
     const bb = new T3.Box3();
     list.forEach((s, i) => {
       aPos.set([s.x, s.y, s.z, s.yaw], i * 4); aCol.set([s.col[0], s.col[1], s.col[2], s.seed], i * 4); aVar.set([s.fan, s.scale, s.flag, 0], i * 4);
       bb.expandByPoint(new T3.Vector3(s.x, s.y, s.z));
     });
-    g.setAttribute("aPos", new T3.InstancedBufferAttribute(aPos, 4)); g.setAttribute("aCol", new T3.InstancedBufferAttribute(aCol, 4)); g.setAttribute("aVar", new T3.InstancedBufferAttribute(aVar, 4));
-    g.instanceCount = n;
     bb.min.subScalar(3); bb.max.addScalar(3); bb.max.y += 6;
-    g.boundingBox = bb; g.boundingSphere = bb.getBoundingSphere(new T3.Sphere());
-    const mesh = new T3.Mesh(g, mat); mesh.layers.set(MAIN_ONLY); mesh.matrixAutoUpdate = false;
+    const own = { aPos: new T3.InstancedBufferAttribute(aPos, 4), aCol: new T3.InstancedBufferAttribute(aCol, 4), aVar: new T3.InstancedBufferAttribute(aVar, 4) };
+    const steps = levels.map(([base, mat, px]) => {
+      const g = new T3.InstancedBufferGeometry(); g.index = base.index;
+      for (const src of [base.attributes, own]) for (const k in src) g.setAttribute(k, src[k]);
+      g.instanceCount = n; g.boundingBox = bb; g.boundingSphere = bb.getBoundingSphere(new T3.Sphere());
+      return { g, mat, px };
+    });
+    const mesh = new T3.Mesh(steps[0].g, steps[0].mat); mesh.userData.steps = steps; mesh.layers.set(MAIN_ONLY); mesh.matrixAutoUpdate = false;
     mesh.frustumCulled = false; crowdMeshes.push(mesh);      // culled by box in render(): much tighter than the sphere for these long sections
     return mesh;
   }
@@ -906,16 +884,18 @@ const R3A = (() => {
     grp.add(ledMesh(ledWall, ledTexture(homeCol, 1024, 64, 2)));
     grp.add(ledMesh(ledFascia, ledTexture(homeCol, 2048, 64, 1), 1.5));
     if (SHOW) grp.add(ledMesh(suites, suiteTexture(), .95));
-    const hi = personGeo("hi"), mid = personGeo("mid"), lo = personGeo("lo"), ph = personGeo("photo");
-    const matA = crowdMaterial(homeCol, false), matS = crowdMaterial(homeCol, true);
-    for (const [key, base] of [["lower", hi], ["upper", lo]]) {
+    const C = crowdOpt || {}, hi = figure(C.hi, 2), mid = figure(C.mid, 1), lo = figure(C.lo, 1);
+    const gear = C.photo ? [new T3.BoxGeometry(.5, .38, .3).translate(0, 2.62, .72), new T3.CylinderGeometry(.14, .18, .8, 10).rotateX(Math.PI / 2).translate(0, 2.6, 1.25)] : [], ph = figure(C.photo, 0, gear), phLo = figure(C.photoLo, 0, gear);
+    const near = crowdMaterial(homeCol, {}), far = crowdMaterial(homeCol, { COARSE: 1 }), still = crowdMaterial(homeCol, { STATIC_POSE: 1 }), stillFar = crowdMaterial(homeCol, { STATIC_POSE: 1, COARSE: 1 });
+    const levels = lightCrowd ? [[mid, near, 90], [lo, far, 0]] : [[hi, near, 150], [mid, near, 62], [lo, far, 0]];
+    for (const key of ["lower", "upper"]) {
       const groups = new Map();
       for (const s of seats[key]) { if (!groups.has(s.group)) groups.set(s.group, []); groups.get(s.group).push(s); }
-      for (const [gk, list] of groups) grp.add(crowdMesh(key === "lower" ? (gk % 3 ? (lightCrowd ? lo : mid) : hi) : base, matA, list));
+      for (const list of groups.values()) grp.add(crowdMesh(key === "lower" ? levels : levels.slice(-2), list));
     }
     if (SHOW) phones(grp, seats.upper);
-    for (let gk = 0; gk < 4; gk++) grp.add(crowdMesh(hi, matA, seats.court.filter(q => q.group === gk)));
-    for (const sgn of [-1, 1]) grp.add(crowdMesh(ph, matS, seats.photo.filter(q => q.x * sgn > 0)));
+    for (let gk = 0; gk < 4; gk++) grp.add(crowdMesh([[hi, near, 110], ...levels.slice(-2)], seats.court.filter(q => q.group === gk)));
+    for (const sgn of [-1, 1]) grp.add(crowdMesh([[ph, still, 80], [phLo, stillFar, 0]], seats.photo.filter(q => q.x * sgn > 0)));
     grp.traverse(o => { if (o.isMesh || o.isPoints) o.layers.set(MAIN_ONLY); });
     for (const f of ledFaces) grp.add(f);                    // layer 0: seen by the floor mirror too
     grp.userData.count = { lower: seats.lower.length, upper: seats.upper.length, court: seats.court.length, photo: seats.photo.length };
@@ -1044,6 +1024,7 @@ const R3A = (() => {
     BOARD_Y = opts.boardHeight > 0 ? opts.boardHeight : 70;   // HU edit: boardHeight option (default: the original 70 ft)
     bannerKeep = opts.bannerKeep || null;   // HU edit: (side "far"|"near"|"left"|"right", k) -> hang that made-up banner? (default all 24)
     SHOW = !!opts.show;   // the lit house: suites, light beams, phones in the upper deck, bloom, a glossier floor
+    crowdOpt = opts.crowd || null;   // the people in the seats (people.js, crowdFigures); null leaves the seats empty
     lightCrowd = !!opts.lightCrowd;   // simpler figures from the sixth row up (phones)
     glCanvas = document.createElement("canvas"); glCanvas.width = opts.w; glCanvas.height = opts.h;
     renderer = new T3.WebGLRenderer({ canvas: glCanvas, antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
@@ -1216,12 +1197,18 @@ const R3A = (() => {
     boardTex = t; boardCanvas = null; boardMat.map = t; boardMat.needsUpdate = true;
     return t;
   }
+  const nearest = new T3.Vector3();
+  // How many pixels of the drawing buffer a foot covers at a point (at least 4 ft away).
+  function pixelsPerFoot(p) { return rt.height / (2 * Math.tan(camera.fov * Math.PI / 360) * Math.max(4, camera.position.distanceTo(p))); }
   function render() {
     renderer.shadowMap.needsUpdate = true;
     const dof = dofFocus > 0;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const m of crowdMeshes) m.visible = frustum.intersectsBox(m.geometry.boundingBox);
+    for (const m of crowdMeshes) {
+      const box = m.geometry.boundingBox; if (!(m.visible = frustum.intersectsBox(box))) continue;
+      const px = pixelsPerFoot(box.clampPoint(camera.position, nearest)) * 4, s = m.userData.steps.find(q => px >= q.px); m.geometry = s.g; m.material = s.mat;   // seated people are 4 ft tall
+    }
     rt.resolveDepthBuffer = dof;
     renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
     if (SHOW) runBloom();
@@ -1248,6 +1235,6 @@ const R3A = (() => {
     scene.add(chairs); scene.add(legs);
   }
 
-  return { init, render, frame, updateNets, setBoard, setDof, W3, addBenches, probeFloor, COURT, CAMS, resize, setBoardCanvas,   // HU edit: resize, setBoardCanvas
+  return { init, render, frame, updateNets, setBoard, setDof, W3, addBenches, probeFloor, COURT, CAMS, resize, setBoardCanvas, pixelsPerFoot,   // HU edit: resize, setBoardCanvas
     get camera() { return camera; }, get scene() { return scene; }, get renderer() { return renderer; }, get canvas() { return glCanvas; } };
 })();

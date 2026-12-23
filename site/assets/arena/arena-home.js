@@ -6,6 +6,7 @@
 import { etDate, nextSlate, validateProjects, fmtTip, getJSON, loadLatest, loadProjects } from '../lib.js';
 import { SPOT_PLACES, spotsFrom, tourStops, boardLines, startMode, fpsWatch, pickSpot, isTap, pressPoint } from './spots.js';
 import { createWarmup } from './warmup.js';
+import { crowdFigures, loadPeople } from './people.js';
 
 const HERE = new URL('./', import.meta.url);        // assets/arena/
 const HU = { orange: '#c2410c', ink: '#1b1712', cream: '#f2ece1', ball: '#e8590c' };
@@ -122,13 +123,14 @@ async function startArena() {   // under reduced motion (after "Show the arena a
   const timer = setTimeout(() => fail(new Error('timed out loading the arena')), LOAD_TIMEOUT_MS);
   try {
     await pageLoaded();
-    const [projects, data] = await Promise.all([
+    const [projects, data, people] = await Promise.all([
       loadProjects(),
       getJSON(new URL('arena-data.json', HERE), 'default'),
+      loadPeople(new URL('people.bin', HERE)).catch(() => null),   // without them the court and the seats are empty, and the arena still opens
       loadScript('three-r170.js').then(() => loadScript('arena-core.js')),
     ]);
     if (phase !== 'loading') return;
-    build(projects, data, !reduceMotion.matches);
+    build(projects, data, people, !reduceMotion.matches);
     clearTimeout(timer);
     phase = 'ready';
     if (wantArena) startLoop();
@@ -355,7 +357,7 @@ function jerseyCanvas(name, num) {
 }
 
 // ------------------------------------------------------------------ building the scene
-function build(projects, data, motion) {
+function build(projects, data, people, motion) {
   const errors = validateProjects(projects);
   if (errors.length) throw new Error('projects.json: ' + errors[0]);
   if (typeof THREE === 'undefined' || typeof R3A === 'undefined') throw new Error('arena scripts missing');
@@ -371,7 +373,7 @@ function build(projects, data, motion) {
     w: size.w * size.pr, h: size.h * size.pr,
     home: { color: HU.orange, abbr: 'HU' }, away: { color: HU.ink, abbr: 'HU' },
     words: WORDS, floorPaint: has('floor') ? heatPainter(data.floor, through.shots_through) : null,
-    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k), boardHeight: BOARD_Y, show: !slowGL, lightCrowd: slowGL || innerWidth < 600,
+    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k), boardHeight: BOARD_Y, show: !slowGL, lightCrowd: slowGL || innerWidth < 600, crowd: people && crowdFigures(people),
   });
   R3A.updateNets(() => ({}));   // the nets are shaped only by updateNets: give them their rest shape once
   const camera = R3A.camera, scene = R3A.scene, canvas = R3A.canvas;
@@ -478,7 +480,7 @@ function build(projects, data, motion) {
     pick.position.set(...d.pick[0]); pick.visible = false; pick.userData.spot = s.spot;
     scene.add(pick); A.picks.push(pick);
   });
-  A.warmup = createWarmup({ T3, scene, make: (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; }, light: slowGL || innerWidth < 600 });
+  if (people) A.warmup = createWarmup({ T3, scene, asset: people, light: slowGL || innerWidth < 600, make: (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; } });
   // camera and controls. Zoom is off so the mouse wheel and vertical swipes still scroll the page down to the list;
   // a tap on a spot is the way in.
   const start = presetFor(null);
@@ -834,7 +836,7 @@ function loop(now) {
     gs.material.opacity = lit ? 1 : open ? 0.35 : 0.72 + 0.28 * pulse;
   }
   // the ribbons, the crowd and the warm-up move with the time: still under reduced motion
-  const show = A.motion ? t : 0, hoop = A.warmup.update(show);
+  const show = A.motion ? t : 0, hoop = A.warmup ? A.warmup.update(show, R3A.pixelsPerFoot) : {};
   R3A.updateNets(right => (right ? hoop : {}));
   R3A.frame(show, hoop.swish != null ? 0.17 * Math.min(1, hoop.swish / 0.4) * Math.exp(-hoop.swish / 0.9) : 0, { look: hoop.air || [41.75, 8, 0] });   // a make draws some applause
   R3A.render();

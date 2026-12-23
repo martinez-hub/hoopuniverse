@@ -23,11 +23,11 @@ const IN_WRAP = id => id.startsWith('arena-') && !['arena-wrap', 'arena-offer', 
 
 // now (optional): an ISO time the page's Date reads as the current time. brokenControls: constructing the orbit
 // controls throws, so build() fails after it has set A.
-function fakePage({ search = '', webgl = true, reducedMotion = false, files = null, now: clock = null, brokenControls = false } = {}) {
+function fakePage({ search = '', webgl = true, reducedMotion = false, files = null, now: clock = null, brokenControls = false, gpu = '' } = {}) {
   const g = globalThis;
   const saved = {};
   const set = (k, v) => { saved[k] = Object.getOwnPropertyDescriptor(g, k); Object.defineProperty(g, k, { value: v, configurable: true, writable: true }); };
-  const logs = [], frames = [], dofs = [], fetched = [], frameQueue = [], texts = [];
+  const logs = [], inits = [], frames = [], dofs = [], fetched = [], frameQueue = [], texts = [];
   // 2D canvas contexts: inert, except that the text they draw is recorded
   const ctx2d = new Proxy(U, { get: (t, k) => (k === 'fillText' ? text => { texts.push(String(text)); } : U) });
   const docListeners = {}, winListeners = {};
@@ -42,7 +42,7 @@ function fakePage({ search = '', webgl = true, reducedMotion = false, files = nu
       return m ? chip(m[1]) : null;
     },
     createElement: tag => (tag === 'canvas'
-      ? { width: 300, height: 150, getContext: type => (type === 'webgl2' ? (webgl ? { getExtension: () => ({ loseContext() {} }) } : null) : ctx2d) }
+      ? { width: 300, height: 150, getContext: type => (type === 'webgl2' ? (webgl ? { getExtension: () => ({ loseContext() {}, UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => gpu } : null) : ctx2d) }
       : node({ tag })),
     addEventListener: (type, fn) => { docListeners[type] = fn; },
   };
@@ -100,7 +100,7 @@ function fakePage({ search = '', webgl = true, reducedMotion = false, files = nu
   set('cancelAnimationFrame', id => { const i = frameQueue.findIndex(([k]) => k === id); if (i >= 0) frameQueue.splice(i, 1); });
   set('THREE', U);
   set('THREE_ADDONS', brokenControls ? { OrbitControls: function () { throw new Error('no controls in this test'); } } : U);
-  set('R3A', new Proxy(U, { get: (t, k) => (k === 'frame' ? T => { frames.push(T); } : k === 'setDof' ? f => { dofs.push(f); } : U) }));
+  set('R3A', new Proxy(U, { get: (t, k) => (k === 'init' ? o => { inits.push(o); return U; } : k === 'frame' ? T => { frames.push(T); } : k === 'setDof' ? f => { dofs.push(f); } : U) }));
   set('fetch', async url => {
     const name = String(url).split('/').pop();
     fetched.push(name);
@@ -120,7 +120,7 @@ function fakePage({ search = '', webgl = true, reducedMotion = false, files = nu
     delete g.R3X;         // set by build() for arena-core
   };
   return {
-    el, chip, doc, logs, frames, dofs, fetched, texts, settle, tick, restore, body: doc.body,
+    el, chip, doc, logs, inits, frames, dofs, fetched, texts, settle, tick, restore, body: doc.body,
     state: () => (g.__huArena ? g.__huArena.state() : null),
     key: (key, activeElement = doc.activeElement) => { doc.activeElement = activeElement; docListeners.keydown({ key }); },
     popstate: state => { histState = state; winListeners.popstate({ state }); },   // the browser's Back or Forward
@@ -340,6 +340,12 @@ test('home.js and the arena share one fetch each of latest.json and projects.jso
     const count = name => page.fetched.filter(f => f === name).length;
     assert.deepEqual([count('latest.json'), count('projects.json'), count('arena-data.json')], [1, 1, 1]);
   });
+});
+
+test('the lit house and the detailed crowd are left out where WebGL runs on the processor', async () => {
+  for (const [gpu, show] of [['ANGLE (Apple, ANGLE Metal Renderer: Apple M1)', true], ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)))', false], ['llvmpipe (LLVM 15.0.7, 256 bits)', false], ['', true]]) {
+    await built({ gpu }, page => assert.deepEqual([page.inits[0].show, page.inits[0].lightCrowd], [show, !show], gpu));
+  }
 });
 
 test('the scoreboard leaves out games that tipped off more than 3 hours ago', async () => {

@@ -61,16 +61,19 @@ let warned = false;
 let A = null;             // the built arena (see build())
 
 // ------------------------------------------------------------------ startup and modes
+let slowGL = false;   // WebGL drawn on the processor (no usable graphics chip): the arena leaves out its costly parts
 function hasWebGL2() {
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     if (!gl) return false;
+    if (gl.getParameter) {
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      slowGL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+    }
     const lose = gl.getExtension('WEBGL_lose_context');
-    if (lose) lose.loseContext();
+    if (lose) lose.loseContext();   // free the probe context
     return true;
-  } catch (e) {
-    return false;
-  }
+  } catch (e) { return false; }
 }
 const webgl = hasWebGL2();
 
@@ -368,7 +371,7 @@ function build(projects, data, motion) {
     w: size.w * size.pr, h: size.h * size.pr,
     home: { color: HU.orange, abbr: 'HU' }, away: { color: HU.ink, abbr: 'HU' },
     words: WORDS, floorPaint: has('floor') ? heatPainter(data.floor, through.shots_through) : null,
-    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k), boardHeight: BOARD_Y, show: true, lightCrowd: innerWidth < 600,
+    bannerKeep: (side, k) => (BANNER_SLOTS[side] || []).includes(k), boardHeight: BOARD_Y, show: !slowGL, lightCrowd: slowGL || innerWidth < 600,
   });
   R3A.updateNets(() => ({}));   // the nets are shaped only by updateNets: give them their rest shape once
   const camera = R3A.camera, scene = R3A.scene, canvas = R3A.canvas;
@@ -475,7 +478,7 @@ function build(projects, data, motion) {
     pick.position.set(...d.pick[0]); pick.visible = false; pick.userData.spot = s.spot;
     scene.add(pick); A.picks.push(pick);
   });
-  A.warmup = createWarmup({ T3, scene, make: (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; }, light: innerWidth < 600 });
+  A.warmup = createWarmup({ T3, scene, make: (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; }, light: slowGL || innerWidth < 600 });
   // camera and controls. Zoom is off so the mouse wheel and vertical swipes still scroll the page down to the list;
   // a tap on a spot is the way in.
   const start = presetFor(null);

@@ -50,6 +50,6 @@ test('the lit-house extras are drawn only for a page that asks for them (the Kob
     const lines = core.split('\n').filter(l => l.includes(call) && !/function /.test(l));
     assert.ok(lines.length === 1 && /\bif \(SHOW\)/.test(lines[0]), call);
   }
-  assert.match(read('arena-home.js'), /show: true/);
-  assert.doesNotMatch(readFileSync(new URL('../site/projects/kobe/app.js', import.meta.url), 'utf8'), /show: true/);
+  assert.match(read('arena-home.js'), /show: !slowGL/);
+  assert.doesNotMatch(readFileSync(new URL('../site/projects/kobe/app.js', import.meta.url), 'utf8'), /\bshow:/);
 });

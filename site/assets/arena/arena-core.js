@@ -532,7 +532,10 @@ const R3A = (() => {
             float up = step(.8, h3) * (1. - stand) * (1. - clap);       // some rest their chin or hold a drink with one arm
             float in_ = -sd * (.55 * clap + .35 * up + .5 * (h2 - .45) * (1. - stand)) * fore, bend_ = (-1.5 * up * step(0., sd) - .75 * clap - .5 * armUp - .3 * fract(h4 * 5. + sd * .25) * (1. - stand)) * fore;
             float lift = -(.25 * clap + .22 * up * step(0., sd) + armUp * (2.3 + .28 * sin(uTime * (7. + 3. * h3) + seed * 40.))) * arm; vec3 O = vec3(0.);
-            p = rotX(rotX(rotY(p, E, in_), E, bend_), S, lift); nr = rotX(rotX(rotY(nr, O, in_), O, bend_), O, lift);
+            p = rotX(rotX(rotY(p, E, in_), E, bend_), S, lift);
+            #ifndef COARSE
+              nr = rotX(rotX(rotY(nr, O, in_), O, bend_), O, lift);
+            #endif
           }
           float lean = (1. - stand) * (h3 < .28 ? .26 : .05 - .14 * h4) + .025 * sin(uTime * (.55 + h2) + seed * 17.);
           p = rotX(p, vec3(0., 1.6, -.1), lean);
@@ -902,7 +905,7 @@ const R3A = (() => {
       for (const list of groups.values()) grp.add(crowdMesh(key === "lower" ? levels : levels.slice(-2), list));
     }
     if (SHOW && crowdOpt) phones(grp, seats.upper);
-    for (let gk = 0; gk < 4; gk++) grp.add(crowdMesh([[hi, near, 110], [mid, near, lightCrowd ? 62 : 0], [lo, far, 0]], seats.court.filter(q => q.group === gk)));
+    for (let gk = 0; gk < 4; gk++) grp.add(crowdMesh([[hi, near, 110], [mid, near, 62], [lightCrowd ? lo : mid, far, 0]], seats.court.filter(q => q.group === gk)));
     for (const sgn of [-1, 1]) grp.add(crowdMesh([[ph, still, 80], [phLo, stillFar, 0]], seats.photo.filter(q => q.x * sgn > 0)));
     grp.traverse(o => { if (o.isMesh || o.isPoints) o.layers.set(MAIN_ONLY); });
     for (const f of ledFaces) grp.add(f);                    // layer 0: seen by the floor mirror too
